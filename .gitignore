@@ -10,3 +10,4 @@ coverage/
 .vitest/
 .fallow/
 .vite/
+.pnpm-store/

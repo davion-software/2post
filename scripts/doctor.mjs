@@ -3,6 +3,8 @@ import { access, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
+import { isDevContainer } from './lib/development.mjs';
+import { assertNativeGitleaks } from './lib/secret-scanner.mjs';
 import {
   assertRuntime,
   isMain,
@@ -78,23 +80,30 @@ export async function doctor({ json = false, services = true } = {}) {
     'Ejecuta pnpm build y comprueba las variables documentadas en .env.example.',
   );
   if (services) {
-    await inspect(
-      'docker',
-      async () => {
-        const result = spawnSync(
-          'docker',
-          ['info', '--format', '{{.ServerVersion}}'],
-          { encoding: 'utf8', timeout: 5000 },
-        );
-        if (result.status !== 0) throw new Error('Docker unavailable');
-        if (
-          spawnSync('docker', ['compose', 'version'], { timeout: 5000 })
-            .status !== 0
-        )
-          throw new Error('Compose unavailable');
-      },
-      'Inicia Docker y comprueba que Docker Compose esté instalado.',
-    );
+    if (isDevContainer(env)) {
+      await inspect(
+        'secret-scanner',
+        async () => assertNativeGitleaks(),
+        'Reconstruye el Dev Container para instalar la versión fijada de Gitleaks.',
+      );
+    } else
+      await inspect(
+        'docker',
+        async () => {
+          const result = spawnSync(
+            'docker',
+            ['info', '--format', '{{.ServerVersion}}'],
+            { encoding: 'utf8', timeout: 5000 },
+          );
+          if (result.status !== 0) throw new Error('Docker unavailable');
+          if (
+            spawnSync('docker', ['compose', 'version'], { timeout: 5000 })
+              .status !== 0
+          )
+            throw new Error('Compose unavailable');
+        },
+        'Inicia Docker y comprueba que Docker Compose esté instalado.',
+      );
     if (config) {
       const values = config.values;
       await inspect(

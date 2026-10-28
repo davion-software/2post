@@ -3,10 +3,19 @@ import { randomBytes } from 'node:crypto';
 import { cp, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { hasCode, isMain, reportFailure, root, run } from './lib/runtime.mjs';
+import {
+  hasCode,
+  isMain,
+  readEnvironment,
+  reportFailure,
+  root,
+  run,
+} from './lib/runtime.mjs';
+import { secretScanCommand } from './lib/secret-scanner.mjs';
 
 /** @param {boolean} selfTest */
 export async function checkSecrets(selfTest = false) {
+  const env = await readEnvironment();
   const snapshot = await mkdtemp(resolve(tmpdir(), '2post-secrets-'));
   try {
     // Incluye archivos nuevos y versionados, respeta .gitignore y analiza los bytes actuales.
@@ -41,27 +50,16 @@ export async function checkSecrets(selfTest = false) {
       await mkdir(dirname(target), { recursive: true });
       await cp(source, target);
     }
-    const args = [
-      'run',
-      '--rm',
-      '-v',
-      `${snapshot}:/repo:ro`,
-      'ghcr.io/gitleaks/gitleaks:v8.30.1',
-      'dir',
-      '/repo',
-      '--config=/repo/.gitleaks.toml',
-      '--redact',
-      '--verbose',
-      '--no-banner',
-    ];
-    await run('docker', args);
+    const { command, args } = secretScanCommand(snapshot, env);
+    await run(command, args, { env });
     if (selfTest) {
       const dummy = randomBytes(32).toString('base64url');
       await writeFile(
         resolve(snapshot, '__scanner_probe__.txt'),
         `api_key = "${dummy}"\n`,
       );
-      const result = spawnSync('docker', args, {
+      const result = spawnSync(command, args, {
+        env,
         encoding: 'utf8',
         timeout: 30000,
       });

@@ -11,7 +11,7 @@
   },
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "build": "nest build",
+    "build": "node scripts/clean-build.mjs && nest build",
     "start:api": "node --env-file-if-exists=.env dist/entrypoints/api.js",
     "start:worker": "node --env-file-if-exists=.env dist/entrypoints/worker.js",
     "dev:build": "nest build --watch",

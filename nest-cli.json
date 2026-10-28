@@ -3,7 +3,7 @@
   "sourceRoot": "src",
   "entryFile": "entrypoints/api",
   "compilerOptions": {
-    "deleteOutDir": true,
+    "deleteOutDir": false,
     "tsConfigPath": "tsconfig.build.json"
   }
 }

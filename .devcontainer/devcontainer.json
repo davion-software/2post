@@ -1,0 +1,33 @@
+{
+  "name": "2post",
+  "dockerComposeFile": ["../compose.yaml", "compose.yaml"],
+  "service": "dev",
+  "runServices": ["postgres", "dev"],
+  "workspaceFolder": "/workspace",
+  "initializeCommand": [
+    "docker",
+    "compose",
+    "-f",
+    "compose.yaml",
+    "-f",
+    ".devcontainer/compose.yaml",
+    "-f",
+    ".devcontainer/compose.build.yaml",
+    "build",
+    "dev"
+  ],
+  "remoteUser": "node",
+  "overrideCommand": false,
+  "shutdownAction": "none",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "2post API", "onAutoForward": "notify" }
+  },
+  "postCreateCommand": "pnpm dev:setup && pnpm dev:doctor",
+  "waitFor": "postCreateCommand",
+  "customizations": {
+    "vscode": {
+      "extensions": ["VoidZero.vite-plus-extension-pack"]
+    }
+  }
+}

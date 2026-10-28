@@ -1,0 +1,28 @@
+services:
+  dev:
+    image: ${COMPOSE_PROJECT_NAME:-two-post}-dev
+    init: true
+    working_dir: /workspace
+    environment:
+      TWOPOST_DEV_CONTAINER: '1'
+      npm_config_store_dir: /home/node/.local/share/pnpm/store
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: '3000'
+      DATABASE_URL: postgresql://two_post:two_post_local@postgres:5432/two_post
+      TEST_DATABASE_URL: postgresql://two_post:two_post_local@postgres:5432/two_post_test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/workspace:cached
+      - dev_node_modules:/workspace/node_modules
+      - dev_dist:/workspace/dist
+      - dev_pnpm_store:/home/node/.local/share/pnpm/store
+    ports:
+      - '127.0.0.1:${DEVCONTAINER_API_PORT:-}:3000'
+
+volumes:
+  dev_node_modules:
+  dev_dist:
+  dev_pnpm_store:

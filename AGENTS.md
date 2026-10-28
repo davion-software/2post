@@ -8,6 +8,8 @@ El repositorio tiene una base de API, worker y migraciones. Consulta el código 
 
 ## Preparar y comprobar el entorno
 
+El flujo recomendado es [iniciar con Docker Compose](README.md#iniciar-con-docker-compose) y abrir una terminal en el servicio `dev`, con cualquier editor en el host. Reutiliza Compose, prepara dependencias y migraciones y conserva `.env`. Dentro del contenedor usa `pnpm dev`, `pnpm dev:doctor` y `pnpm verify` como usuario `node`. Los servicios los administra Compose desde el host; el contenedor no monta el socket de Docker. Gitleaks está instalado en la imagen.
+
 Usa las versiones fijadas de Node y pnpm. Activa `.nvmrc` con `nvm use` si utilizas nvm. Ejecuta `pnpm dev:setup`, `pnpm dev:doctor` y `pnpm dev`. El setup conserva `.env` y los datos existentes. No copies el ejemplo sobre una configuración local ya creada.
 
 Si pnpm rechaza el runtime, `node scripts/doctor.mjs --json` devuelve el diagnóstico sin necesitar que pnpm ejecute un script. Los detalles de cada comando están en el README.
@@ -31,7 +33,9 @@ Mantén CommonJS y resolución NodeNext. Conserva `experimentalDecorators` y `em
 - Reglas de herramientas: `pnpm tooling:check`, además de `pnpm check`.
 - Solo documentación: `pnpm format:check` y revisión de referencias.
 
-`pnpm verify` ejecuta las comprobaciones completas sin repetir la compilación de cada suite. Las pruebas no publican en redes reales. Añade pruebas de comportamiento para los riesgos del cambio: aislamiento, autorización, idempotencia, concurrencia o recuperación de fallos.
+`pnpm verify` ejecuta las comprobaciones completas sin repetir la compilación de cada suite. Funciona en el host y en el Dev Container. Si modificas la imagen, Compose o el modo de ejecución, comprueba también el flujo dentro del contenedor. Conserva la validación de hosts de desarrollo: el nombre `postgres` solo se admite en ese modo, y las bases de aplicación y pruebas deben ser distintas incluso si sus nombres están codificados en la URL.
+
+Las pruebas no publican en redes reales. Añade pruebas de comportamiento para los riesgos del cambio: aislamiento, autorización, idempotencia, concurrencia o recuperación de fallos.
 
 Al modificar Fallow, comprueba ambas configuraciones. Los errores de arquitectura bloquean; un informe de complejidad no sustituye el tipado ni una prueba funcional. Conserva las severidades existentes salvo que el encargo las cambie. Las pruebas con fallos deliberados deben demostrar que las reglas detectan el problema.
 
