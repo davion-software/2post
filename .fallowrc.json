@@ -1,12 +1,14 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "minimumVersion": "3.35.0",
+  "minimumVersion": "3.57.0",
   "usedClassMembers": [
     { "implements": "LoggerService", "members": ["warn", "debug", "verbose"] }
   ],
   "entry": [
+    ".railway/railway.ts",
     "src/entrypoints/*.ts",
     "scripts/*.mjs",
+    "scripts/examples/quickstart.mts",
     "test/**/*.test.ts",
     "test/helpers/compiled.ts",
     "vite.config.ts",
@@ -14,6 +16,7 @@
     "db/schema.ts"
   ],
   "ignorePatterns": [
+    "!.railway/**",
     "dist/**",
     "node_modules/**",
     "coverage/**",
@@ -21,6 +24,7 @@
   ],
   "boundaries": {
     "zones": [
+      { "name": "deployment", "patterns": [".railway/railway.ts"] },
       {
         "name": "domain",
         "patterns": ["src/domain/**", "src/modules/*/domain/**"]
@@ -58,6 +62,7 @@
       }
     ],
     "rules": [
+      { "from": "deployment", "allow": ["deployment"] },
       { "from": "domain", "allow": ["domain", "contracts"] },
       {
         "from": "application",

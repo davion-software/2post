@@ -79,8 +79,7 @@ async function probe(files, tool, expected) {
   }
 }
 
-export async function checkTooling() {
-  await assertRuntime();
+async function checkLintRules() {
   await probe(
     {
       'src/application/run.ts':
@@ -105,6 +104,33 @@ export async function checkTooling() {
     'lint',
     'no-restricted-imports',
   );
+  for (const dependency of [
+    '@modelcontextprotocol/server',
+    '@opencoredev/social-sdk',
+    '@opentelemetry/api',
+    'fastify',
+    'pg-boss',
+  ]) {
+    await probe(
+      { 'src/modules/probe/application/run.ts': `import "${dependency}";` },
+      'lint',
+      'no-restricted-imports',
+    );
+  }
+}
+
+async function checkBoundaries() {
+  for (const tool of /** @type {const} */ (['layers', 'modules'])) {
+    await probe(
+      {
+        '.railway/railway.ts':
+          'import { host } from "../src/modules/probe/application/host.js"; export const leak = host;',
+        'src/modules/probe/application/host.ts': 'export const host = "local";',
+      },
+      tool,
+      'boundary_violations',
+    );
+  }
   await probe(
     {
       'src/interfaces/rest/controller.ts':
@@ -157,6 +183,12 @@ export async function checkTooling() {
     'modules',
     null,
   );
+}
+
+export async function checkTooling() {
+  await assertRuntime();
+  await checkLintRules();
+  await checkBoundaries();
   const schemaFixture = await mkdtemp(resolve(tmpdir(), '2post-drift-test-'));
   try {
     await symlink(

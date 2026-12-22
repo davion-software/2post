@@ -2,7 +2,7 @@ name: two-post
 
 services:
   postgres:
-    image: postgres:17.6-alpine
+    image: postgres:17.12-alpine
     environment:
       POSTGRES_USER: two_post
       POSTGRES_PASSWORD: two_post_local

@@ -3,6 +3,7 @@
   "extends": ["./.fallowrc.json"],
   "boundaries": {
     "zones": [
+      { "name": "deployment", "patterns": [".railway/railway.ts"] },
       {
         "name": "public",
         "patterns": ["src/modules/*/*.contracts.ts"]
@@ -26,6 +27,7 @@
       }
     ],
     "rules": [
+      { "from": "deployment", "allow": ["deployment"] },
       { "from": "module", "allow": ["public", "shared"] },
       { "from": "public", "allow": ["public", "module", "shared"] },
       { "from": "schemas", "allow": ["schemas"] },

@@ -1,4 +1,4 @@
-ARG NODE_VERSION=24.18.1
+ARG NODE_VERSION=24.24.0
 FROM ghcr.io/gitleaks/gitleaks:v8.30.1 AS gitleaks
 
 FROM node:${NODE_VERSION}-bookworm-slim

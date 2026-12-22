@@ -146,8 +146,12 @@ export default defineConfig({
             {
               patterns: [
                 '@nestjs/*',
+                '@modelcontextprotocol/*',
+                '@opentelemetry/*',
+                'fastify',
                 'drizzle-orm*',
                 'pg',
+                'pg-boss',
                 '@opencoredev/*',
                 '**/adapters/**',
                 '**/interfaces/**',
