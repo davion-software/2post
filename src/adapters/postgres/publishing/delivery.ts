@@ -1,0 +1,140 @@
+import { publicationEvent } from './events.js';
+import { and, eq, sql } from 'drizzle-orm';
+import {
+  publications,
+  executionEvents,
+  outbox,
+  attempts,
+} from '../../../modules/publishing/publishing.schema.js';
+import type { Tx } from '../access/directory.js';
+import { change, type Session } from './session.js';
+
+export type Delivery = typeof publications.$inferSelect;
+export type Attempt = typeof attempts.$inferSelect;
+export const scope = (p: Delivery) => ({
+  workspaceId: p.workspaceId,
+  brandId: p.brandId,
+  environment: p.environment,
+  publicationId: p.id,
+});
+
+export async function locked(
+  tx: Tx,
+  id: string,
+  environment: Delivery['environment'],
+  access: 'worker' | 'editorial' = 'worker',
+) {
+  const [row] = await tx
+    .select()
+    .from(publications)
+    .where(
+      and(
+        eq(publications.id, id),
+        eq(publications.environment, environment),
+        access === 'worker'
+          ? sql`not exists(select 1 from restore_sessions where environment=${environment} and released_at is null)`
+          : undefined,
+      ),
+    )
+    .for('update');
+  return row;
+}
+export async function history(tx: Tx, p: Delivery) {
+  return tx
+    .select()
+    .from(attempts)
+    .where(
+      and(
+        eq(attempts.publicationId, p.id),
+        eq(attempts.generation, p.generation),
+      ),
+    )
+    .orderBy(attempts.claimedAt);
+}
+export function attribution(code: string | null | undefined) {
+  switch (code) {
+    case 'account_not_active':
+    case 'account_reconnect_required':
+    case 'reconnect_required':
+    case 'media_reconnect_required':
+      return 'account';
+    case 'rejected_before_creation':
+    case 'provider_rate_limited':
+    case 'provider_rejected':
+      return 'provider';
+    default:
+      return 'platform';
+  }
+}
+export async function transition(
+  tx: Tx,
+  p: Delivery,
+  now: Date,
+  fields: Partial<typeof publications.$inferInsert>,
+) {
+  const [updated] = await tx
+    .update(publications)
+    .set({
+      ...change(now),
+      ...fields,
+      ...(fields.status &&
+      ['published', 'failed', 'unknown', 'missed'].includes(fields.status) &&
+      !p.firstOutcomeAt
+        ? { firstOutcomeAt: now }
+        : {}),
+      ...(fields.status
+        ? {
+            errorAttribution:
+              fields.status === 'failed' || fields.status === 'missed'
+                ? (fields.errorAttribution ?? attribution(fields.errorCode))
+                : null,
+          }
+        : {}),
+    })
+    .where(and(eq(publications.id, p.id), eq(publications.version, p.version)))
+    .returning();
+  if (!updated) throw new Error('Publication version conflict');
+  return updated;
+}
+export async function record(
+  tx: Tx,
+  p: Delivery,
+  type: string,
+  details: Record<string, unknown> = {},
+  attempt?: Attempt,
+  s?: Session,
+) {
+  await publicationEvent(tx, p, type, details, s);
+  await tx.insert(executionEvents).values({
+    ...scope(p),
+    generation: attempt?.generation ?? p.generation,
+    attemptId: attempt?.id,
+    eventType: 'publication.' + type,
+    channel: s?.channel ?? 'system',
+    apiKeyId: s?.data.actor.apiKeyId,
+    details: {
+      version: p.version,
+      duplicateRiskAcknowledged: p.duplicateRiskAcknowledged,
+      ...details,
+    },
+  });
+}
+export async function wake(tx: Tx, p: Delivery, at: Date) {
+  await tx
+    .insert(outbox)
+    .values({
+      ...scope(p),
+      version: p.version,
+      availableAt: at,
+      eventType: 'publication.' + p.status,
+    })
+    .onConflictDoNothing();
+}
+export async function invalidateChanges(tx: Tx, id: string, except?: string) {
+  await tx.execute(sql`with changed as (
+ update approval_requests set status='invalidated',updated_at=clock_timestamp(),version=version+1
+ where id in (select id from approval_requests where publication_id=${id} and status='pending' and id is distinct from ${except ?? null}::uuid for update skip locked)
+ returning *)
+ insert into approval_decisions(workspace_id,environment,brand_id,approval_id,status,intent_hash,reason)
+ select workspace_id,environment,brand_id,id,status,intent_hash,'publication_changed' from changed`);
+}
