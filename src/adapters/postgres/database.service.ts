@@ -6,10 +6,12 @@ import { AppConfig } from '../../config/environment.js';
 import { users } from '../../modules/identity/identity.schema.js';
 import { workspaces } from '../../modules/workspaces/workspaces.schema.js';
 import { AppLogger } from '../../observability/app-logger.js';
+import { databaseProbeDuration } from '../../observability/metrics.js';
 
 @Injectable()
 export class DatabaseService implements DatabaseProbe, OnApplicationShutdown {
   private readonly pool: Pool;
+  private readonly probeDuration = databaseProbeDuration();
   readonly db;
 
   constructor(config: AppConfig, logger: AppLogger) {
@@ -27,7 +29,14 @@ export class DatabaseService implements DatabaseProbe, OnApplicationShutdown {
   }
 
   async ping(): Promise<void> {
-    await this.pool.query('SELECT 1');
+    const start = performance.now();
+    let result = 'down';
+    try {
+      await this.pool.query('SELECT 1');
+      result = 'up';
+    } finally {
+      this.probeDuration.record((performance.now() - start) / 1000, { result });
+    }
   }
 
   async onApplicationShutdown(): Promise<void> {

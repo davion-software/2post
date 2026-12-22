@@ -7,7 +7,7 @@ export class AppLogger implements LoggerService {
 
   constructor(
     config: AppConfig,
-    service: 'api' | 'worker' | 'migrate',
+    service: 'api' | 'worker' | 'migrate' | 'operator',
     destination?: DestinationStream,
   ) {
     const options: pino.LoggerOptions = {
@@ -63,6 +63,51 @@ export class AppLogger implements LoggerService {
     );
   }
 
+  reliability(
+    report: {
+      environment: 'test' | 'live';
+      alerts: string[];
+      total: object;
+      networks: object;
+      queue: object;
+      webhooks: object;
+      windows: object;
+      at: Date;
+    },
+    durationMs: number,
+  ) {
+    const level = report.alerts.includes('early_dispatch')
+      ? 'error'
+      : report.alerts.length
+        ? 'warn'
+        : 'info';
+    this.logger[level]({ report, durationMs }, 'Pilot reliability');
+  }
+  job(fields: {
+    jobId: string;
+    publicationId: string;
+    workspaceId: string;
+    environment: string;
+    status: string;
+    network: string;
+    postId: string;
+    socialAccountId: string;
+    attemptId?: string;
+  }) {
+    this.logger.info(
+      {
+        ...fields,
+        provider: fields.environment === 'test' ? 'simulated' : 'bluesky',
+      },
+      'Publication job',
+    );
+  }
+  mcp(
+    requestId: string,
+    client: { name: string; version: string; selfReported: true },
+  ) {
+    this.logger.info({ requestId, client }, 'MCP request');
+  }
   request(
     requestId: string,
     method: string,

@@ -38,3 +38,97 @@ describe('configuration', () => {
     }
   });
 });
+it('requires opt-in, an independent encryption key and a local callback for the pilot', () => {
+  const env = {
+    DATABASE_URL: databaseUrl,
+    API_KEY_PEPPER: 'b'.repeat(64),
+    BLUESKY_PILOT_ORIGIN: 'http://127.0.0.1:3000',
+    SOCIAL_CREDENTIAL_KEY: 'a'.repeat(64),
+  };
+  expect(loadConfig(env).values.BLUESKY_PILOT_ORIGIN).toBe(
+    env.BLUESKY_PILOT_ORIGIN,
+  );
+  for (const invalid of [
+    { NODE_ENV: 'production' },
+    { SOCIAL_CREDENTIAL_KEY: undefined },
+    { SOCIAL_CREDENTIAL_KEY: env.API_KEY_PEPPER },
+    { BLUESKY_PILOT_ORIGIN: 'https://example.test' },
+    { BLUESKY_PILOT_ORIGIN: 'http://127.0.0.1:65536' },
+  ])
+    expect(() => loadConfig({ ...env, ...invalid })).toThrow(
+      'Invalid configuration',
+    );
+});
+
+it('C1 exige origen HTTPS canónico y activación separada para Bluesky en producción', () => {
+  const hosted = {
+    NODE_ENV: 'production',
+    HOST: '0.0.0.0',
+    DATABASE_URL: databaseUrl,
+    API_KEY_PEPPER: 'a'.repeat(64),
+    PUBLIC_ORIGIN: 'https://api.example.test',
+  };
+  expect(loadConfig(hosted).values.BLUESKY_ENABLED).toBe(false);
+  expect(() =>
+    loadConfig({
+      NODE_ENV: 'development',
+      AWS_EXECUTION_ENV: 'AWS_ECS_FARGATE',
+      DATABASE_URL: databaseUrl,
+    }),
+  ).toThrow('Invalid configuration: NODE_ENV');
+  const live = {
+    ...hosted,
+    BLUESKY_ENABLED: 'true',
+    SOCIAL_CREDENTIAL_KEY: 'b'.repeat(64),
+    TWOPOST_STAGE: 'production',
+  };
+  expect(loadConfig(live).values.BLUESKY_ENABLED).toBe(true);
+  for (const PUBLIC_ORIGIN of [
+    undefined,
+    'http://api.example.test',
+    'https://example.test/',
+    'https://localhost',
+    'https://foo.localhost',
+    'https://127.0.0.1',
+    'https://api.example.test:443',
+    'https://user@example.test',
+    'https://api.example.test?x',
+    'https://api.example.test/path',
+    'https://*.test',
+  ])
+    expect(() => loadConfig({ ...hosted, PUBLIC_ORIGIN })).toThrow(
+      'Invalid configuration',
+    );
+  for (const override of [
+    { TWOPOST_STAGE: 'preview' },
+    { TWOPOST_STAGE: undefined },
+    { NODE_ENV: 'test' },
+    { SOCIAL_CREDENTIAL_KEY: undefined },
+    { SOCIAL_CREDENTIAL_KEY: hosted.API_KEY_PEPPER },
+    { BLUESKY_ENABLED: '1' },
+    { BLUESKY_PILOT_ORIGIN: 'http://127.0.0.1:3000' },
+  ])
+    expect(() => loadConfig({ ...live, ...override })).toThrow(
+      'Invalid configuration',
+    );
+});
+
+it('C2.2 limita la vista previa de Railway a PostgreSQL interno', () => {
+  const base = {
+    NODE_ENV: 'production',
+    API_KEY_PEPPER: 'a'.repeat(64),
+    TWOPOST_STAGE: 'preview',
+    RAILWAY_PROJECT_NAME: 'two-post-lab',
+    DATABASE_URL: 'postgresql://api@postgres.railway.internal:5432/pilot',
+  };
+  expect(loadConfig(base).values.BLUESKY_ENABLED).toBe(false);
+  for (const override of [
+    { TWOPOST_STAGE: 'production' },
+    { DATABASE_URL: 'postgresql://api@public.example.test:5432/pilot' },
+    { DATABASE_URL: base.DATABASE_URL + '?host=public.example.test' },
+    { DATABASE_URL: base.DATABASE_URL.replace('api@', 'postgres@') },
+  ])
+    expect(() => loadConfig({ ...base, ...override })).toThrow(
+      'Invalid configuration',
+    );
+});

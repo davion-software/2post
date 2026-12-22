@@ -5,6 +5,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { CheckReadiness } from '../application/check-readiness.js';
+import {
+  liveSchema,
+  readySchema,
+  unavailableSchema,
+} from './health.schemas.js';
 
 @Controller('health')
 export class HealthController {
@@ -13,7 +18,7 @@ export class HealthController {
   @Get('live')
   @Header('Cache-Control', 'no-store')
   live(): { status: 'ok' } {
-    return { status: 'ok' };
+    return liveSchema.parse({ status: 'ok' });
   }
 
   @Get('ready')
@@ -21,8 +26,8 @@ export class HealthController {
   async ready() {
     const result = await this.checkReadiness.execute();
     if (result.status !== 'ok') {
-      throw new ServiceUnavailableException(result);
+      throw new ServiceUnavailableException(unavailableSchema.parse(result));
     }
-    return result;
+    return readySchema.parse(result);
   }
 }

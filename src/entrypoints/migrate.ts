@@ -1,12 +1,14 @@
-import { runMigrations } from '../adapters/postgres/migrate.js';
-import { loadConfig } from '../config/environment.js';
-import { AppLogger } from '../observability/app-logger.js';
+import {
+  runMigrations,
+  prepareQueueSchema,
+} from '../adapters/postgres/migrate.js';
+import { databaseUrl } from '../config/environment.js';
 
 async function main(): Promise<void> {
-  const config = loadConfig();
-  const logger = new AppLogger(config, 'migrate');
-  await runMigrations(config.values.DATABASE_URL);
-  logger.log('Migrations applied', 'Database');
+  const url = databaseUrl.parse(process.env.DATABASE_URL);
+  await runMigrations(url);
+  if (process.env.NODE_ENV === 'production') await prepareQueueSchema(url);
+  console.log('Migrations applied');
 }
 
 void main().catch(() => {
