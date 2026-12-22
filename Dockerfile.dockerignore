@@ -1,0 +1,12 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!nest-cli.json
+!tsconfig.json
+!tsconfig.build.json
+!scripts/clean-build.mjs
+!db/migrations/**
+!src/**
+!scripts/lib/runtime.mjs

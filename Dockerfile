@@ -1,0 +1,26 @@
+FROM node:24.24.0-bookworm-slim AS dependencies
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN npm install --global "$(node -p "require('./package.json').packageManager")"
+
+FROM dependencies AS build
+RUN pnpm install --frozen-lockfile
+COPY nest-cli.json tsconfig.json tsconfig.build.json ./
+COPY scripts/lib/runtime.mjs scripts/lib/runtime.mjs
+COPY scripts/clean-build.mjs scripts/clean-build.mjs
+COPY src/ src/
+RUN pnpm build
+
+FROM dependencies AS runtime-deps
+RUN pnpm install --prod --frozen-lockfile
+
+FROM node:24.24.0-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
+COPY --from=runtime-deps /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY db/migrations/ db/migrations/
+COPY package.json ./
+USER node
+EXPOSE 8080
+CMD ["node","dist/entrypoints/api.js"]
