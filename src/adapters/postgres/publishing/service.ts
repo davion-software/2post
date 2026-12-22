@@ -1,0 +1,431 @@
+import { transferRequest } from './transfer.js';
+import { feed } from './events.js';
+import { webhookTransport } from '../../webhook-transport.js';
+import { webhooks } from './webhooks.js';
+import { getImage, finishImage, reserveImage } from './images.js';
+import { decodeImage, prepareImage } from '../../prepare-image.js';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  type Authority,
+  can,
+  KeyMaterial,
+  missing,
+  denied,
+} from '../../../modules/identity/application/access.js';
+import {
+  approvals,
+  publications,
+  posts,
+} from '../../../modules/publishing/publishing.schema.js';
+import { catalog } from '../../../modules/publishing/domain/gateway.js';
+import {
+  Publishing,
+  endpoints,
+  results,
+  submissionResult,
+  fail,
+  type Endpoint,
+  type PublishingCommand,
+  type PublishingInput,
+  type RequestContext,
+  type PublishingRequest,
+  parseCommand,
+} from '../../../modules/publishing/publishing.contracts.js';
+import type { DatabaseService } from '../database.service.js';
+import {
+  clock,
+  authenticate,
+  authority,
+  type Tx,
+} from '../access/directory.js';
+import {
+  need,
+  hash,
+  lockAuthority,
+  lookupReceipt,
+  once,
+  session,
+  scopeFor,
+  type Session,
+  type Scope,
+} from './session.js';
+import { account, autonomyPolicy } from './accounts.js';
+import { deliveries, listPosts, edit, visibleBrands } from './posts.js';
+import { review, listReviews, lockWorkspace, invalidate } from './approvals.js';
+import { connectLink, connectionStatus, disconnect } from './connect.js';
+import type { BlueskyClient } from '../../social-sdk/bluesky.js';
+import { mutate } from './mutations.js';
+import { apiLimit } from './limits.js';
+import { submit } from './send.js';
+
+function checkCommand(c: PublishingRequest) {
+  if (Object.values(c.params).some((v) => !z.uuid().safeParse(v).success))
+    missing();
+  validateHeaders(c, endpoints[c.op]);
+  return parseCommand(c);
+}
+async function resolve(s: Session, c: PublishingCommand) {
+  const p = c.params;
+  if (p.postId || p.approvalId || p.publicationId) return recordScope(s, p);
+  if (p.accountId)
+    return scopeFor(
+      s,
+      s.accounts.find((a) => a.id === p.accountId)?.brandId ?? missing(),
+    );
+  return scopeFor(
+    s,
+    p.brandId ?? (('brandId' in c.body && c.body.brandId) || missing()),
+  );
+}
+function scoped(s: Session, b: Scope, c: PublishingCommand) {
+  switch (c.op) {
+    case 'cancel_publication':
+    case 'cancel_post':
+    case 'update_scheduled_publication':
+    case 'retry_publication':
+    case 'resolve_publication':
+      return mutate(s, b, c);
+    case 'set_default':
+    case 'get_account':
+    case 'create_test_account':
+      return account(s, b, c);
+    case 'get_autonomy':
+    case 'set_autonomy':
+      return autonomyPolicy(s, b, c);
+    case 'get_post':
+    case 'create_post':
+    case 'update_post':
+    case 'delete_post':
+      return edit(s, b, c);
+    case 'get_approval':
+    case 'review_approval':
+    case 'withdraw_approval':
+      return review(s, b, c);
+    case 'validate_post':
+    case 'publish_post':
+    case 'schedule_post':
+    case 'publish':
+    case 'validate_direct':
+      return submit(s, b, c);
+    default:
+      return missing();
+  }
+}
+async function dispatch(s: Session, b: Scope, c: PublishingCommand) {
+  const result = await scoped(s, b, c);
+  if (['set_autonomy', 'update_post', 'delete_post'].includes(c.op))
+    await invalidate(s, b, c);
+  return result;
+}
+async function executeRoute(
+  s: Session,
+  c: PublishingCommand,
+  status: number,
+  client: BlueskyClient | null,
+) {
+  switch (c.op) {
+    case 'propose_transfer':
+    case 'get_transfer':
+    case 'accept_transfer':
+    case 'abort_transfer':
+    case 'brand_history':
+      return transferRequest(s, c);
+    case 'list_events':
+    case 'get_event':
+      return feed(s, c);
+    case 'create_webhook':
+    case 'list_webhooks':
+    case 'get_webhook':
+    case 'update_webhook':
+    case 'delete_webhook':
+    case 'rotate_webhook':
+    case 'list_deliveries':
+    case 'replay_event':
+      return webhooks(s, c);
+    case 'get_media':
+      return getImage(s, c.params.mediaId!);
+  }
+  if ('brandId' in c.body && c.body.brandId) scopeFor(s, c.body.brandId);
+  switch (c.op) {
+    case 'create_connect_link':
+      return connectLink(s, c, client);
+    case 'get_connect_session':
+      return connectionStatus(s, c.params.sessionId!);
+    case 'disconnect_account':
+      return disconnect(s, c.params.accountId!);
+    case 'list_posts':
+      return listPosts(s, c);
+    case 'list_publications':
+    case 'get_publication':
+      return deliveries(s, c);
+    case 'list_approvals':
+      return listReviews(s, c);
+    default: {
+      const b = await resolve(s, c);
+      return once(s, b, c, status, () => dispatch(s, b, c));
+    }
+  }
+}
+async function lockIntent(
+  tx: Tx,
+  workspaceId: string,
+  environment: Scope['environment'],
+  key?: string,
+) {
+  if (key) {
+    const r = await tx.execute<{ locked: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${hash([workspaceId, environment, key])},3)) as locked`,
+    );
+    if (!r.rows[0]?.locked) fail('idempotency_request_in_progress', 409);
+  }
+  await lockWorkspace(tx, workspaceId);
+}
+export class PostgresPublishing extends Publishing {
+  private readonly keys: KeyMaterial;
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly secret: string,
+    private client: BlueskyClient | null,
+  ) {
+    super();
+    this.keys = new KeyMaterial(secret);
+  }
+  private async access(tx: Tx, ctx: RequestContext) {
+    return authority(
+      tx,
+      await authenticate(tx, this.keys, ctx.key),
+      ctx.workspaceId,
+    );
+  }
+  private async openSession(tx: Tx, view: Authority, ctx: RequestContext) {
+    const s = await session(
+      tx,
+      view,
+      await clock(tx),
+      ctx.channel,
+      ctx.origin,
+      this.secret,
+    );
+    s.client = ctx.client;
+    return s;
+  }
+  private async upload(
+    ctx: RequestContext,
+    cmd: PublishingRequest,
+    initial: Authority,
+  ) {
+    const c = checkCommand(cmd);
+    if (c.op !== 'upload_image') missing();
+    const brandId = c.body.brandId;
+    const { input, sha256 } = decodeImage(c.body, ctx.channel === 'mcp');
+    const intent = {
+      ...c,
+      body: {
+        brandId,
+        mimeType: c.body.mimeType,
+        altText: c.body.altText,
+        sha256,
+      },
+    };
+    const withAccess = <T>(fn: (s: Session, b: Scope) => Promise<T>) =>
+      this.database.db.transaction(async (tx) => {
+        const view = await authorizeRequest(
+          tx,
+          initial,
+          c,
+          endpoints.upload_image,
+          () => this.access(tx, ctx),
+        );
+        const s = await this.openSession(tx, view, ctx);
+        const b = scopeFor(s, brandId);
+        need(s, b, 'posts:write');
+        return fn(s, b);
+      });
+    const replay = await withAccess(
+      async (s, b) => (await lookupReceipt(s, b, intent))?.response,
+    );
+    const status = endpoints.upload_image.status;
+    if (replay) return { status, data: results.upload_image.parse(replay) };
+    const prepared = await prepareImage(c.body, input);
+    return withAccess(async (s, b) => {
+      const data = await once(s, b, intent, status, async () => {
+        const row = await reserveImage(s, b, prepared);
+        return finishImage(s, b, row.id, prepared);
+      });
+      return {
+        status,
+        data: results.upload_image.parse(JSON.parse(JSON.stringify(data))),
+      };
+    });
+  }
+  async execute(ctx: RequestContext, command: PublishingInput) {
+    const { initial, receiver } = await this.database.db.transaction(
+      async (tx) => {
+        const view = await this.access(tx, ctx);
+        await rate(tx, view, ctx, command);
+        if (command.op !== 'create_webhook') return { initial: view };
+        const c = checkCommand(command);
+        if (c.op !== 'create_webhook') missing();
+        const s = await this.openSession(tx, view, ctx);
+        need(s, scopeFor(s, c.body.brandId), endpoints.create_webhook.scope);
+        return { initial: view, receiver: c.body.url };
+      },
+    );
+    if (receiver) await webhookTransport.destination(receiver);
+    if (command.op === 'upload_image')
+      return this.upload(
+        ctx,
+        'read' in command ? await command.read() : command,
+        initial,
+      );
+    const execute = async (tx: Tx) => {
+      const endpoint: Endpoint = endpoints[command.op];
+      if (!this.client && command.op !== 'list_networks')
+        checkPilot(initial, command);
+      const c = checkCommand(command);
+      const view = await authorizeRequest(tx, initial, c, endpoint, () =>
+        this.access(tx, ctx),
+      );
+      if (command.op === 'list_networks') return networks(view, !!this.client);
+      if (c.op !== 'withdraw_approval' && !can(view, endpoint.scope))
+        denied(endpoint.scope);
+      const s = await this.openSession(tx, view, ctx);
+
+      const status = endpoint.status ?? 200;
+      const data = await executeRoute(s, c, status, this.client);
+      const validated = (
+        status === 202 ? submissionResult : results[c.op]
+      ).safeParse(JSON.parse(JSON.stringify(data)));
+      if (!validated.success) fail('service_unavailable', 503);
+      return {
+        status: 'previousRemainsActive' in data ? 202 : status,
+        data: validated.data,
+      };
+    };
+    if (command.op !== 'list_approvals')
+      return this.database.db.transaction(execute);
+    const list = () =>
+      this.database.db.transaction(execute, {
+        isolationLevel: 'repeatable read',
+      });
+    try {
+      return await list();
+    } catch (error) {
+      if (!serializationConflict(error)) throw error;
+      return list();
+    }
+  }
+}
+
+function serializationConflict(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    ('code' in error && error.code === '40001') ||
+    serializationConflict(error.cause)
+  );
+}
+
+function validateHeaders(c: PublishingRequest, endpoint: Endpoint) {
+  if (endpoint.idempotent && !c.idempotencyKey)
+    fail('idempotency_key_required', 400);
+  if (
+    c.idempotencyKey !== undefined &&
+    !/^[!-~]{16,128}$/.test(c.idempotencyKey)
+  )
+    fail('idempotency_key_invalid');
+  if (
+    'brandId' in endpoint.schema.shape &&
+    !endpoint.schema.shape.brandId?.isOptional() &&
+    !c.body.brandId
+  )
+    fail('brand_required');
+}
+
+async function recordScope(s: Session, p: Record<string, string>) {
+  const t = p.postId ? posts : p.publicationId ? publications : approvals;
+  const [row] = await s.tx
+    .select({ brandId: t.brandId })
+    .from(t)
+    .where(
+      and(
+        eq(t.id, (p.postId ?? p.approvalId ?? p.publicationId)!),
+        eq(t.environment, s.data.actor.environment),
+        inArray(t.brandId, visibleBrands(s)),
+      ),
+    );
+  if (!row) missing();
+  return scopeFor(s, row.brandId);
+}
+
+function canReplay(c: PublishingCommand, e: Endpoint) {
+  return e.method === 'POST' || c.op === 'update_scheduled_publication';
+}
+async function authorizeRequest(
+  tx: Tx,
+  view: Authority,
+  c: PublishingCommand,
+  endpoint: Endpoint,
+  load: () => Promise<Authority>,
+) {
+  const writing = endpoint.method !== 'GET' && !c.op.startsWith('validate');
+  if (!writing) {
+    c.idempotencyKey = undefined;
+    return load();
+  }
+  if (!canReplay(c, endpoint)) c.idempotencyKey = undefined;
+  if (view.workspaces.length > 1) fail('workspace_required');
+  const id = view.workspaces[0]?.id ?? missing();
+  await lockIntent(tx, id, view.actor.environment, c.idempotencyKey);
+  await lockAuthority(tx, view.actor.apiKeyId, id);
+  const current = await load();
+  if (current.workspaces.length !== 1 || current.workspaces[0]!.id !== id)
+    missing();
+  return current;
+}
+
+async function rate(
+  tx: Tx,
+  view: Authority,
+  ctx: RequestContext,
+  command: PublishingInput,
+) {
+  await apiLimit(
+    tx,
+    view.actor,
+    view.workspaces.length === 1 ? view.workspaces[0]!.id : view.actor.home,
+    ['publish', 'publish_post', 'schedule_post', 'retry_publication'].includes(
+      command.op,
+    ),
+    ctx.channel === 'mcp',
+  );
+}
+
+function networks(view: Authority, pilot: boolean) {
+  if (!can(view, 'accounts:read')) denied('accounts:read');
+  return {
+    status: 200,
+    data: catalog(view.actor.environment === 'test', pilot),
+  };
+}
+
+function integration(c: PublishingRequest) {
+  return (
+    ['webhooks:manage', 'brands:manage'].includes(endpoints[c.op].scope) ||
+    ['list_events', 'get_event', 'brand_history'].includes(c.op)
+  );
+}
+function checkPilot(view: Authority, command: PublishingRequest) {
+  if (integration(command)) return;
+  if (
+    view.actor.environment === 'live' &&
+    ![
+      'create_connect_link',
+      'get_connect_session',
+      'disconnect_account',
+      'get_account',
+      'get_media',
+    ].includes(command.op)
+  )
+    missing();
+}
