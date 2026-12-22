@@ -1,0 +1,30 @@
+Extractos locales del 16 de diciembre de 2026. Se abrevia la carpeta de Inspector como $TOOLS.
+La carga se ejecutó por separado. Las 33 pruebas detalladas repiten parte de la suite.
+
+SHA256 efb2ba63b6499502f6aa7eadd1722b0cb413692a432927b327250b564842b03e
++zsh:11> pnpm verify:p8:load
+ ✓ |integration| test/integration/pilot-load.test.ts > P8 mide la API y dos ráfagas con pg-boss y cuentas simuladas 604560ms
+      Tests  1 passed (1)
+SHA256 efb2ba63b6499502f6aa7eadd1722b0cb413692a432927b327250b564842b03e
+
++zsh:2> export CHECK_CURL=1 P8_RESTORE=1 NO_COLOR=1 MCP_INSPECTOR=$TOOLS/node_modules/.bin/mcp-inspector
++zsh:3> $TOOLS/node_modules/.bin/mcp-inspector --cli --version
+2.19.0
++zsh:4> pnpm exec vp fmt test/integration/database.test.ts test/integration/webhooks.test.ts test/integration/reliability.test.ts
++zsh:5> pnpm verify
+      Tests  49 passed (49)
+      Tests  127 passed | 1 skipped (128)
+Esquema y migraciones coherentes.
++zsh:6> pnpm exec vp test --project integration test/integration/database.test.ts test/integration/webhooks.test.ts test/integration/reliability.test.ts test/integration/mcp-pilot.test.ts '--reporter=verbose'
+ ✓ |integration| test/integration/reliability.test.ts > mide por destino y entorno, conserva la cohorte al resolver y distingue fallos de cuenta 2126ms
+ ✓ |integration| test/integration/reliability.test.ts > detecta adelantos, retrasos y webhooks deshabilitados sin contar repeticiones 1887ms
+ ✓ |integration| test/integration/reliability.test.ts > aísla el trabajo restaurado y bloquea el dispatch hasta conciliar cada incertidumbre 2988ms
+ ✓ |integration| test/integration/reliability.test.ts > P8 restaura pg-boss, consume jobs bajo bloqueo y recupera las programadas de 14 y 16 minutos sin duplicados 2004ms
+ ✓ |integration| test/integration/reliability.test.ts > una clave test sigue en el simulador con API y worker en modo production 1206ms
+ ✓ |integration| test/integration/reliability.test.ts > cada adelanto y omisión requiere su propio acuse sin perder el histórico 3415ms
+ ✓ |integration| test/integration/reliability.test.ts > aísla reintentos y programadas hasta el instante exacto de parada 723ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > MCP Inspector verifica el mismo servidor con su propio transporte HTTP 3238ms
+cURL recuperó el mismo destino publicado por el cliente TypeScript.
+ ✓ |integration| test/integration/webhooks.test.ts > el cliente sin dependencias se detiene con una clave live y recupera la misma publicación desde un directorio vacío 1565ms
+ ✓ |integration| test/integration/database.test.ts > 0010 reconstruye la primera cohorte y el horario original sin sustituir comprobantes 17ms
+      Tests  33 passed (33)

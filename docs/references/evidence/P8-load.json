@@ -1,0 +1,451 @@
+{
+  "date": "2026-12-16",
+  "base": "769f329 + cambios locales sin commit",
+  "postgres": "17.12 en Docker Compose",
+  "provider": "simulated",
+  "workspaces": 20,
+  "requestsPerSecond": 20,
+  "endpoint": "GET /v1/me",
+  "durationSeconds": 600,
+  "perWorkspace": {
+    "bluesky": 23,
+    "x": 1,
+    "linkedin": 1
+  },
+  "worker": {
+    "batchSize": 8,
+    "pollingIntervalSeconds": 0.5,
+    "schedulerIntervalMs": 2000,
+    "providerCreatesPerMinute": 600,
+    "concurrentCreatesPerAccount": 1
+  },
+  "baseline": {
+    "startUTC": "2026-12-16T16:34:59Z",
+    "version": "Prueba anterior sin las aserciones de p95 de API y p99 de retraso. Excede el umbral actual de 30 s.",
+    "burstWhenBatchFull": false,
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": 12,
+    "memory": 25769803776,
+    "node": "v24.24.0",
+    "burstAt": "2026-12-16T16:36:30.564Z",
+    "serialAt": "2026-12-16T16:40:00.564Z",
+    "api": {
+      "elapsedMs": 599954.9770000001,
+      "peak": 10,
+      "errors": 0,
+      "serverMs": {
+        "count": 12000,
+        "min": 4.098417000030167,
+        "p95": 26.608333000011044,
+        "p99": 104.40324999997392,
+        "max": 487.30562500003725
+      },
+      "clientMs": {
+        "count": 12000,
+        "min": 4.493416999990586,
+        "p95": 28.272417000000132,
+        "p99": 108.84041599999182,
+        "max": 539.7576249999693
+      },
+      "generatorLagMs": {
+        "count": 12000,
+        "min": -1.482040999995661,
+        "p95": 1.8033750000176951,
+        "p99": 2.5174170000245795,
+        "max": 65.40549999999348
+      }
+    },
+    "burst": {
+      "accounts": 500,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 500,
+        "min": 2101,
+        "p95": 31600,
+        "p99": 32636,
+        "max": 33136
+      },
+      "acceptanceToResultMs": {
+        "count": 500,
+        "min": 89282.403,
+        "p95": 120159.706,
+        "p99": 122163.161,
+        "max": 123046.3
+      }
+    },
+    "serial": {
+      "accounts": 1,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 20,
+        "min": 1751,
+        "p95": 113855,
+        "p99": 123859,
+        "max": 123859
+      },
+      "acceptanceToResultMs": {
+        "count": 20,
+        "min": 298481.73,
+        "p95": 410693.775,
+        "p99": 420550.362,
+        "max": 420550.362
+      }
+    }
+  },
+  "burstWhenBatchFull": {
+    "startUTC": "2026-12-16T16:37:58Z",
+    "version": "Prueba intermedia con umbrales de 300 ms para API y 30 s de retraso para 500 destinos.",
+    "burstWhenBatchFull": true,
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": 12,
+    "memory": 25769803776,
+    "node": "v24.24.0",
+    "burstAt": "2026-12-16T16:39:29.863Z",
+    "serialAt": "2026-12-16T16:42:59.863Z",
+    "api": {
+      "elapsedMs": 599972.555166,
+      "peak": 9,
+      "errors": 0,
+      "serverMs": {
+        "count": 12000,
+        "min": 3.72141699999338,
+        "p95": 24.668249999987893,
+        "p99": 92.27149999997346,
+        "max": 592.3400830000173
+      },
+      "clientMs": {
+        "count": 12000,
+        "min": 4.066749999998137,
+        "p95": 26.17766699998174,
+        "p99": 98.52404200000456,
+        "max": 629.7723330000299
+      },
+      "generatorLagMs": {
+        "count": 12000,
+        "min": -1.2814589999616146,
+        "p95": 1.6269579999498092,
+        "p99": 2.5540409999957774,
+        "max": 50.31474999996135
+      }
+    },
+    "burst": {
+      "accounts": 500,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 500,
+        "min": 2517,
+        "p95": 11052,
+        "p99": 11192,
+        "max": 11234
+      },
+      "acceptanceToResultMs": {
+        "count": 500,
+        "min": 89313.281,
+        "p95": 99791.133,
+        "p99": 100536.781,
+        "max": 101040.256
+      }
+    },
+    "serial": {
+      "accounts": 1,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 20,
+        "min": 445,
+        "p95": 110338,
+        "p99": 120327,
+        "max": 120327
+      },
+      "acceptanceToResultMs": {
+        "count": 20,
+        "min": 296807.433,
+        "p95": 406909.133,
+        "p99": 416638.795,
+        "max": 416638.795
+      }
+    }
+  },
+  "isolated": {
+    "command": "pnpm verify:p8:load",
+    "sha256": "efb2ba63b6499502f6aa7eadd1722b0cb413692a432927b327250b564842b03e",
+    "version": "Una ejecución local independiente con migraciones hasta 0012, acuses de incidentes, bloqueo de recuperación e informe periódico del worker. Sin compilaciones ni otras pruebas del proyecto en paralelo.",
+    "burstWhenBatchFull": true,
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": 12,
+    "memory": 25769803776,
+    "node": "v24.24.0",
+    "burstAt": "2026-12-16T16:58:31.721Z",
+    "serialAt": "2026-12-16T17:02:01.721Z",
+    "reportMs": {
+      "test": {
+        "count": 10,
+        "min": 16.662624999999935,
+        "p95": 247.65029200003482,
+        "p99": 247.65029200003482,
+        "max": 247.65029200003482
+      },
+      "live": {
+        "count": 10,
+        "min": 17.25091599999996,
+        "p95": 248.77325000002747,
+        "p99": 248.77325000002747,
+        "max": 248.77325000002747
+      }
+    },
+    "api": {
+      "elapsedMs": 599995.6786669999,
+      "peak": 8,
+      "errors": 0,
+      "serverMs": {
+        "count": 12000,
+        "min": 3.5124590000050375,
+        "p95": 26.701249999925494,
+        "p99": 46.51949999999488,
+        "max": 397.4970409999951
+      },
+      "clientMs": {
+        "count": 12000,
+        "min": 3.788709000000381,
+        "p95": 28.38241699995706,
+        "p99": 51.55179200001294,
+        "max": 414.4789579999633
+      },
+      "generatorLagMs": {
+        "count": 12000,
+        "min": -1.8624999999883585,
+        "p95": 1.101959000021452,
+        "p99": 2.4580839999835007,
+        "max": 137.17920899996534
+      }
+    },
+    "burst": {
+      "accounts": 500,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 500,
+        "min": 2420,
+        "p95": 10608,
+        "p99": 10716,
+        "max": 10746
+      },
+      "acceptanceToResultMs": {
+        "count": 500,
+        "min": 89319.463,
+        "p95": 99343.047,
+        "p99": 100162.38,
+        "max": 100525.699
+      }
+    },
+    "serial": {
+      "accounts": 1,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 20,
+        "min": 2351,
+        "p95": 112198,
+        "p99": 124195,
+        "max": 124195
+      },
+      "acceptanceToResultMs": {
+        "count": 20,
+        "min": 298807.395,
+        "p95": 408455.149,
+        "p99": 420549.84,
+        "max": 420549.84
+      }
+    },
+    "fingerprintMethod": "SHA-256 de la concatenación ruta UTF-8, NUL, contenido, NUL por archivo. Primero los archivos de src, db/migrations y test/helpers ordenados juntos por componentes de ruta. Luego test/integration/pilot-load.test.ts, package.json, pnpm-lock.yaml, vite.config.ts, tsconfig.json y tsconfig.build.json en ese orden.",
+    "startUTC": "2026-12-16T16:57:00Z"
+  },
+  "historicalScope": "Dos ensayos históricos en bases distintas con carga solapada. La segunda ráfaga coincidió con las 20 lecturas por segundo de la primera prueba. Sus mediciones de API también coincidieron con compilaciones y pruebas de integración. Ambas versiones preceden al bloqueo de restauración y al informe periódico.",
+  "accountGroups": {
+    "command": "pnpm verify:p8:load",
+    "startUTC": "2026-12-17T00:51:00Z",
+    "sha256": "d6555171b19aa0d3029b350ddbcb2c9b3d9e8868db9c0671a7503d1f2f50a7c0",
+    "fingerprintMethod": "SHA-256 de la concatenación ruta UTF-8, NUL, contenido, NUL por archivo. Primero los archivos de src, db/migrations y test/helpers ordenados juntos por componentes de ruta. Luego test/integration/pilot-load.test.ts, package.json, pnpm-lock.yaml, vite.config.ts, tsconfig.json y tsconfig.build.json en ese orden.",
+    "version": "Migraciones hasta 0014. Agrupación de pg-boss por cuenta con prioridad por posición en cada ciclo. Prueba local independiente, un worker.",
+    "groupConcurrency": 1,
+    "burstWhenBatchFull": true,
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": 12,
+    "memory": 25769803776,
+    "node": "v24.24.0",
+    "burstAt": "2026-12-17T00:52:31.702Z",
+    "serialAt": "2026-12-17T00:56:01.702Z",
+    "reportMs": {
+      "test": {
+        "count": 10,
+        "min": 16.244125000000167,
+        "p95": 36.64362499999697,
+        "p99": 36.64362499999697,
+        "max": 36.64362499999697
+      },
+      "live": {
+        "count": 10,
+        "min": 18.501333999999588,
+        "p95": 38.225625000020955,
+        "p99": 38.225625000020955,
+        "max": 38.225625000020955
+      }
+    },
+    "api": {
+      "elapsedMs": 599976.428667,
+      "peak": 32,
+      "errors": 0,
+      "serverMs": {
+        "count": 12000,
+        "min": 4.085542000000714,
+        "p95": 28.164083999996365,
+        "p99": 34.382999999994354,
+        "max": 1523.7064999999711
+      },
+      "clientMs": {
+        "count": 12000,
+        "min": 4.399749999996857,
+        "p95": 29.872916999971494,
+        "p99": 36.01662500000384,
+        "max": 1613.0874999999942
+      },
+      "generatorLagMs": {
+        "count": 12000,
+        "min": -1.7909999999974389,
+        "p95": 1.1393329999991693,
+        "p99": 1.3138749999998254,
+        "max": 242.43337499999325
+      }
+    },
+    "burst": {
+      "accounts": 500,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 500,
+        "min": 1780,
+        "p95": 10490,
+        "p99": 10626,
+        "max": 10671
+      },
+      "acceptanceToResultMs": {
+        "count": 500,
+        "min": 89103.981,
+        "p95": 99594.989,
+        "p99": 100165.184,
+        "max": 100457.671
+      }
+    },
+    "serial": {
+      "accounts": 1,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 20,
+        "min": 1573,
+        "p95": 10560,
+        "p99": 11064,
+        "max": 11064
+      },
+      "acceptanceToResultMs": {
+        "count": 20,
+        "min": 298563.214,
+        "p95": 307759.686,
+        "p99": 308139.747,
+        "max": 308139.747
+      }
+    }
+  },
+  "beforeAccountGroups": {
+    "version": "Ejecución local anterior a la agrupación. No se conservó una huella de esta compilación. Solo sirve como referencia histórica.",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": 12,
+    "memory": 25769803776,
+    "node": "v24.24.0",
+    "burstAt": "2026-12-17T00:10:10.635Z",
+    "serialAt": "2026-12-17T00:13:40.635Z",
+    "reportMs": {
+      "test": {
+        "count": 10,
+        "min": 14.668499999999767,
+        "p95": 46.10645800002385,
+        "p99": 46.10645800002385,
+        "max": 46.10645800002385
+      },
+      "live": {
+        "count": 10,
+        "min": 16.89954100002069,
+        "p95": 109.08233299999847,
+        "p99": 109.08233299999847,
+        "max": 109.08233299999847
+      }
+    },
+    "api": {
+      "elapsedMs": 599963.57925,
+      "peak": 7,
+      "errors": 0,
+      "serverMs": {
+        "count": 12000,
+        "min": 4.071750000002794,
+        "p95": 28.259917000017595,
+        "p99": 41.44362500007264,
+        "max": 321.9814170000027
+      },
+      "clientMs": {
+        "count": 12000,
+        "min": 4.398958999998285,
+        "p95": 29.96966699999757,
+        "p99": 44.0726250000298,
+        "max": 323.02395799999795
+      },
+      "generatorLagMs": {
+        "count": 12000,
+        "min": -1.1208750000223517,
+        "p95": 1.2164999999804422,
+        "p99": 1.8665409999957774,
+        "max": 113.63912499998696
+      }
+    },
+    "burst": {
+      "accounts": 500,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 500,
+        "min": 2029,
+        "p95": 10074,
+        "p99": 10186,
+        "max": 10220
+      },
+      "acceptanceToResultMs": {
+        "count": 500,
+        "min": 89242.169,
+        "p95": 99044.509,
+        "p99": 99753.397,
+        "max": 99995.895
+      }
+    },
+    "serial": {
+      "accounts": 1,
+      "failed": 0,
+      "dispatchDelayMs": {
+        "count": 20,
+        "min": 1933,
+        "p95": 109813,
+        "p99": 119845,
+        "max": 119845
+      },
+      "acceptanceToResultMs": {
+        "count": 20,
+        "min": 298634.872,
+        "p95": 406619.983,
+        "p99": 416597.95,
+        "max": 416597.95
+      }
+    }
+  }
+}
