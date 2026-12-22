@@ -1,6 +1,6 @@
 # Mantener los límites del backend
 
-2post tiene un paquete TypeScript con procesos de API y worker. Ambos comparten reglas y persistencia. REST y MCP son entradas a los mismos casos de uso; MCP sigue pendiente de implementación.
+2post tiene un paquete TypeScript con procesos de API y worker y un [comando privado de operador](references/P1.md). REST y MCP usan la misma identidad y consultan los permisos efectivos en cada petición.
 
 ## Ubicar una funcionalidad
 
@@ -13,7 +13,11 @@ Coloca cada funcionalidad en `src/modules/<nombre>/`. Incorpora únicamente las 
 - `<nombre>.contracts.ts` publica los tipos y puertos que pueden consumir otros módulos.
 - `<nombre>.module.ts` compone providers de Nest con los casos de uso del módulo.
 
-`operations` es el ejemplo existente: su controlador y `CheckReadiness` están dentro del módulo. Identidad y workspaces tienen por ahora schemas, sin operaciones de negocio. Crea sus contratos cuando exista un consumidor real.
+`operations` es el ejemplo existente: su controlador y `CheckReadiness` están dentro del módulo. Sus esquemas Zod de respuesta viven en la interfaz y se reutilizan al generar OpenAPI. La instrumentación de HTTP y PostgreSQL permanece en el bootstrap y el adaptador. Los casos de uso, el dominio y los contratos mantienen fuera las dependencias de MCP, OpenTelemetry y pg-boss. El módulo de identidad registra el controlador local al configurar `API_KEY_PEPPER`. El [ADR 0011](adr/0011-identidad-y-suscripciones.md) explica los límites entre operación privada, credenciales y suscripción. La carga asíncrona del SDK directo en `src/adapters/social-sdk/` conserva el import nativo de ESM en API y worker. Los clientes de red solo se construyen dentro de pruebas con transporte simulado. Crea sus contratos cuando exista un consumidor real.
+
+La [aceptación de P2](adr/0012-aceptacion-y-revision.md) utiliza contratos compartidos de publicación. El dominio calcula contenido, horarios, costes simulados y estados. El adaptador de PostgreSQL coordina la transacción y las credenciales. La pantalla de revisión usa un controlador separado de REST y MCP.
+
+El [ADR 0013](adr/0013-ejecucion-durable.md) detalla la entrega mediante pg-boss. El worker compone el simulador y el adaptador de persistencia. La API escribe en el outbox dentro de la transacción editorial. El [ADR 0014](adr/0014-bluesky-local.md) describe la cola independiente del piloto de Bluesky y la gestión de credenciales entre API y worker.
 
 ## Compartir infraestructura
 
@@ -29,6 +33,8 @@ Ejecuta `pnpm architecture:check`. El comando aplica dos análisis de Fallow sob
 
 1. `.fallowrc.json` define las capas y sus dependencias permitidas. Prohíbe imports desde controladores a persistencia y desde aplicación o dominio a adapters. Exige clasificar los archivos fuente y detecta ciclos.
 2. `.fallow-modules.json` descubre los hijos de `src/modules/` como zonas separadas. Prohíbe imports entre sus archivos internos. Distingue contratos, schemas e infraestructura compartida.
+
+Ambos análisis aíslan la [configuración de Railway](../.railway/railway.ts) en la zona `deployment`. La infraestructura y el backend intercambian configuración por variables de entorno, sin importar código entre ambos.
 
 Las restricciones sobre paquetes externos, como Nest y Drizzle dentro de aplicación, se comprueban también con Oxlint. Incluye las futuras carpetas de dominio y los contratos al ampliar la configuración.
 

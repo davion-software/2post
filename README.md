@@ -1,8 +1,34 @@
 # 2post
 
-Infraestructura de publicación social para aplicaciones y agentes de IA mediante REST y MCP.
+2post permitirá a profesionales, empresas y agencias gestionar las publicaciones de varias marcas. La primera entrega se centra en la API REST y el servidor MCP para aplicaciones, automatizaciones y agentes de IA. El panel web llegará después y usará la misma API.
 
-El backend tiene una base ejecutable de monolito modular, con API NestJS/Fastify y worker separados en un paquete TypeScript. Hay configuración validada, health checks, PostgreSQL y migraciones iniciales. Autenticación, publicaciones, jobs y MCP siguen pendientes. P0 y P1 no están completos.
+La API NestJS/Fastify y el worker se ejecutan por separado. [P1](docs/references/P1.md) incorpora claves persistentes, permisos por espacio, marca y cuenta, consultas REST y MCP y una suscripción compartida. Los adaptadores de X, Bluesky y LinkedIn personal se prueban con HTTP simulado en [P0](docs/references/P0.md). [P2](docs/references/P2.md) permite guardar, validar y aceptar texto por destino en `test`. [P3](docs/references/P3.md) ejecuta esos envíos con pg-boss y un simulador sin llamadas externas. [P4](docs/references/P4.md) añade el piloto local opcional de texto en Bluesky. Se verificaron en la red el consentimiento OAuth, una publicación de texto, la recuperación tras un fallo y la renovación concurrente de la sesión. [P5](docs/references/P5.md) incorpora carga y consulta de imágenes, revisión humana y entrega desde el worker. Se verificó una publicación real de texto con imagen y texto alternativo en Bluesky. Las pruebas automatizadas no publican en redes reales.
+
+En el [piloto comercial](docs/references/P1.md#consultar-la-capacidad), REST y MCP muestran la asignación de cada espacio autorizado. El desglose de la suscripción requiere `billing:read` en todos sus espacios. Al reducir capacidad se conservan las cuentas y los archivos. Los pagos se registran manualmente.
+
+Si se pierde la respuesta de una [carga de imagen](docs/references/P5.md), repite la misma clave de idempotencia en REST o MCP para recuperar el archivo sin duplicar la ocupación. La [transferencia de una marca](docs/references/P6.md#operación-del-piloto) se detiene si el destino ya conserva la misma identidad social, incluso desconectada.
+
+El worker agrupa los trabajos de pg-boss por cuenta y comprueba cada revisión antes de enviarla. Las [pruebas de carga](docs/references/P8.md) miden por separado una ráfaga en una cuenta y otra en 500 cuentas.
+
+Al [reintentar un destino](docs/references/P3.md#reintentar-un-destino), REST y MCP comprueban si ya existe otro envío activo o confirmado para el mismo post y cuenta y si la imagen original sigue disponible.
+
+La [migración 0013](db/migrations/0013_credential_image_permission.sql) permite a REST y MCP comprobar el permiso de imagen sin descifrar sesiones. Después de migrar, reinicia el worker con Bluesky habilitado para recuperar los permisos de conexiones existentes. Consulta [cómo interpretar los errores de credenciales](docs/references/P4.md#interpretar-los-errores-de-credenciales).
+
+La [migración 0014](db/migrations/0014_editorial_cursors.sql) añade cinco índices para la paginación editorial de REST y MCP. [B5](docs/references/B5.md) explica las consultas, las pruebas de escala y la comprobación externa pendiente.
+
+[P6](docs/references/P6.md) incorpora webhooks firmados, recuperación de eventos por REST y MCP y transferencia asistida de marcas. La guía incluye clientes de prueba en cURL y TypeScript, un receptor con SQLite y conexión de cuentas para dos clientes de un SaaS. El transporte se verificó con TLS local. Falta validar una publicación programada con un receptor externo y la guía con un integrador independiente.
+
+[P7](docs/references/P7.md) verifica el piloto por MCP con el cliente oficial de TypeScript y MCP Inspector. El catálogo de envío exige que los permisos coincidan en una cuenta autorizada. Las pruebas de conversación distinguen una orden final, una propuesta de borrador y una aprobación humana. Las redes se simulan en estas pruebas. Con el entorno preparado, `pnpm verify:p7` ejecuta Inspector, guarda las trazas y comprueba la generación y compilación de un cliente desde OpenAPI.
+
+[P8](docs/references/P8.md) está en curso. El operador consulta la fiabilidad por entorno y red. El worker informa cada minuto y bloquea la creación social en un entorno en recuperación. Las pruebas de carga y restauración se ejecutan por separado con `pnpm verify:p8:load` y `pnpm verify:p8:restore`. El piloto sigue cerrado al público.
+
+## Pruebas con Railway Free
+
+[C2.2](docs/references/C2.2.md) prepara API, worker y PostgreSQL privado con datos sintéticos. El objetivo es gastar 0 USD dentro del crédito gratuito. El servicio puede detenerse si se agota. La [infraestructura como código](.railway/railway.ts) sigue sin aplicar. Para reproducir el ensayo en Docker con PostgreSQL 18.7 sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.
+
+## Diseño de producción en AWS
+
+[C1](docs/references/C1.md) prepara una imagen para API, worker y migraciones. Desde el host, `bash scripts/check-production.sh` la comprueba en una red Docker aislada. [C2](docs/references/C2.md) describe el despliegue en AWS con ECS Fargate. [C2.1](docs/references/C2.1.md) detalla la selección de RDS PostgreSQL, S3 y KMS, el ensayo de permisos y el presupuesto mensual. El entorno remoto sigue pendiente de aprovisionamiento y validación.
 
 ## Iniciar con Docker Compose
 
@@ -51,7 +77,7 @@ Si cambias la versión de Node, actualiza `.nvmrc`, `.node-version` y el argumen
 
 ## Preparar el entorno local sin contenedor
 
-Usa Node `24.18.1`, pnpm `10.34.5` y Docker con Compose en Linux, macOS o WSL. Las versiones están fijadas en `.nvmrc`, `.node-version` y `package.json`. Si usas nvm, activa el runtime con `nvm use`.
+Usa Node `24.24.0`, pnpm `10.34.5` y Docker con Compose en Linux, macOS o WSL. Las versiones están fijadas en `.nvmrc`, `.node-version` y `package.json`. Si usas nvm, activa el runtime con `nvm use`.
 
 ```bash
 pnpm dev:setup
@@ -72,7 +98,40 @@ La API escucha por defecto en `http://127.0.0.1:3000`:
 
 Para usar otro checkout en paralelo, asigna valores distintos de `COMPOSE_PROJECT_NAME`, `POSTGRES_PORT` y `PORT`, y ajusta ambas URLs de PostgreSQL en su `.env`. Cada proyecto de Compose conserva su propio volumen.
 
-Para arrancar procesos sin recarga, usa `pnpm build`, `pnpm start:api` y `pnpm start:worker`. El worker mantiene una comprobación de PostgreSQL; todavía no consume jobs.
+Para arrancar procesos sin recarga, usa `pnpm build`, `pnpm start:api` y `pnpm start:worker`. El worker procesa los envíos vencidos de prueba y recupera intentos interrumpidos. Si activas el [piloto de Bluesky](docs/references/P4.md), también procesa los envíos reales pendientes en otra cola.
+
+## Probar identidad y permisos de P1
+
+Con PostgreSQL preparado, `pnpm verify` prueba el alta, la invitación, la autorización por petición y la suscripción con bases temporales. El rol local de pruebas necesita `CREATEDB`. Puedes ejecutar estas pruebas sin configurar claves personales.
+
+Para usar el piloto local, guarda un secreto estable del servidor en el archivo ignorado `.env`. El siguiente comando añade la variable una sola vez, sin imprimirla. Si conservas `P0_TEST_KEY_SHA256` de la prueba anterior, retírala del entorno antes de arrancar. Cambiar el secreto invalida la verificación de todas las claves existentes.
+
+```bash
+node --env-file=.env -e 'if (process.env.API_KEY_PEPPER !== undefined) throw Error("API_KEY_PEPPER ya existe"); require("node:fs").appendFileSync(".env", "\nAPI_KEY_PEPPER=" + require("node:crypto").randomBytes(32).toString("hex") + "\n")'
+pnpm build
+```
+
+En una terminal privada, crea un espacio con el operador. Este ejemplo reutiliza el rol de la base local de desarrollo. La salida contiene `workspaceId`, `subscriptionId`, `test.secret` y `live.secret`. Guarda las claves en un gestor de secretos en ese momento. Quien reciba una invitación solo necesita su clave operativa de prueba.
+
+```bash
+printf '%s\n' '{"operation":"bootstrap","email":"owner@example.test","workspaceName":"Davion Software"}' |
+  OPERATOR_DATABASE_URL="$(node --env-file=.env -p 'process.env.DATABASE_URL')" pnpm --silent operator
+pnpm dev
+```
+
+En otra terminal Bash, introduce la clave de prueba sin guardarla en el historial. Desde el host, si la API corre en Compose, sustituye 3000 por el puerto publicado.
+
+```bash
+read -r -s -p 'Clave test: ' TWOPOST_TEST_KEY
+printf 'Authorization: Bearer %s\n' "$TWOPOST_TEST_KEY" | curl -fsS --header @- http://127.0.0.1:3000/v1/me
+unset TWOPOST_TEST_KEY
+```
+
+MCP usa la misma cabecera en `http://127.0.0.1:3000/mcp` mediante Streamable HTTP, revisión `2026-07-28`. Invoca `whoami` para comparar el resultado. Sin `API_KEY_PEPPER` en desarrollo se mantienen las rutas de salud y se omiten las de identidad. Consulta la [guía de P1](docs/references/P1.md) para añadir Personal, invitar a un desarrollador y delegar el acceso.
+
+## Probar publicaciones de P2
+
+Con una invitación de prueba, sigue el [primer envío con cURL](docs/references/P2.md#primer-envío-con-curl) o usa [MCP](docs/references/P2.md#continuar-desde-mcp). La API conserva la revisión por cuenta y admite lotes mixtos con [aprobación humana](docs/references/P2.md#revisar-un-lote-con-una-llave-de-acceso). Consulta la [guía de P3](docs/references/P3.md) para seguir el resultado, cancelar, reprogramar y decidir ante un envío incierto.
 
 ## Usar Vite+
 
@@ -88,6 +147,8 @@ pnpm test:integration
 Oxlint comprueba también tipos y activa `typescript/no-floating-promises` y `typescript/no-misused-promises`. No admite ignorar una promesa con `void` sin gestionar su rechazo. Oxfmt conserva las convenciones de formato anteriores y excluye artefactos generados y documentos de producto existentes.
 
 `pnpm build` limpia el contenido de `dist` y compila con `nest build`, para conservar la metadata de decoradores. Mantiene la raíz de `dist` porque puede ser un volumen montado. Las pruebas cargan el código compilado mediante el loader nativo de Node, usando `test/helpers/compiled.ts`. Los proyectos Vitest se llaman `unit` e `integration`; `unit` incluye también las pruebas de contrato HTTP.
+
+`pnpm openapi:generate` compila y genera `dist/openapi.json` con las dos rutas de salud y 63 operaciones REST de identidad, administración, publicación, medios, eventos, webhooks y transferencias, además del contrato del receptor. Cada build limpia ese archivo. Con las bases locales preparadas, `pnpm stack:benchmark` compara Fastify y el adaptador Node mediante REST y MCP en puertos efímeros. La prueba usa PostgreSQL y una clave temporal, sin contactar redes sociales.
 
 `pnpm exec vp check` ejecuta las comprobaciones estáticas de Vite+. Para el flujo completo del repositorio usa `pnpm check` o `pnpm verify`. El servidor de desarrollo del backend se inicia con `pnpm dev` o `pnpm exec vp run dev`.
 
@@ -129,7 +190,7 @@ Los mensajes sobre zonas de dominio o contratos vacías indican responsabilidade
 
 Edita los archivos `*.schema.ts`, ejecuta `pnpm db:generate`, revisa SQL y metadata, y aplica `pnpm db:migrate`. Crea migraciones nuevas para esquemas ya aplicados. La API y el worker no ejecutan migraciones durante el arranque.
 
-La migración inicial crea `users` y `workspaces`, con email normalizado, estados restringidos, FK de ownership e índice. Las futuras escrituras deben actualizar `updated_at` y la versión. El bootstrap de operador y los permisos siguen pendientes.
+La migración inicial crea `users` y `workspaces`. Las migraciones de [P1](docs/references/P1.md) añaden identidad, marcas, cuentas de demostración, auditoría y suscripciones. [0003](db/migrations/0003_text_publishing.sql) incorpora los recursos editoriales de P2. [0004](db/migrations/0004_demo_invitation_policy.sql) conserva las invitaciones existentes y [0005](db/migrations/0005_durable_delivery.sql) añade intentos, eventos, límites y movimientos simulados. [0006](db/migrations/0006_bluesky_pilot.sql) incorpora conexiones, credenciales cifradas y reservas de publicaciones reales. Las escrituras deben actualizar `updated_at` y la versión.
 
 ## Trabajar con agentes
 
@@ -139,11 +200,19 @@ El [mapa de arquitectura](docs/ARCHITECTURE.md) describe ownership y contratos. 
 
 ## Documentación del producto
 
+- [Prioridad de redes y tipos de cuenta](docs/PRD.md#prioridad-de-las-integraciones)
+- [Formatos de publicación por red](docs/PRD.md#formatos-de-publicación-por-red)
+- [Modelo de publicación multired y ejemplo de Mamiro](docs/adr/0005-publicacion-multired.md)
+- [Biblioteca multimedia por marca](docs/adr/0006-biblioteca-multimedia.md)
+- [Experiencia de los agentes en MCP](docs/adr/0007-experiencia-mcp.md)
+- [Integración REST para desarrolladores](docs/adr/0008-integracion-rest.md)
+- [Organizaciones, marcas, cuentas y permisos](docs/adr/0004-organizaciones-y-marcas.md)
 - [PRD](docs/PRD.md)
 - [TRD](docs/TRD.md)
 - [Backend Schema](docs/BACKEND-SCHEMA.md)
 - [Implementation Plan](docs/IMPLEMENTATION-PLAN.md)
-- [Plan comercial](docs/COMMERCIAL-PLAN.md)
+- [Catálogo comercial 1.0](docs/COMMERCIAL-PLAN.md#2-planes-desde-el-lanzamiento) y [primer cambio de código](docs/IMPLEMENTATION-PLAN.md#primer-cambio-de-código)
+- [Unidad de facturación por destino](docs/COMMERCIAL-PLAN.md#unidad-de-facturación) y [evaluación de Post for Me](docs/references/POST-FOR-ME.md)
 - [Índice y fuentes](docs/README.md)
 
 El lanzamiento previsto usa cobro externo y activación manual. La producción prevista se aloja en AWS, región `us-east-1`.
