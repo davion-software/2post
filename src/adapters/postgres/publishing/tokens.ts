@@ -1,0 +1,270 @@
+import { lockSubscription } from '../capacity.js';
+import { accountEvent } from './events.js';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as pause } from 'node:timers/promises';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { credentials } from '../../../modules/publishing/publishing.schema.js';
+import { socialAccounts } from '../../../modules/workspaces/brands.schema.js';
+import { audit } from '../../../modules/identity/access.schema.js';
+import type { DatabaseService } from '../database.service.js';
+import { clock, type Tx } from '../access/directory.js';
+import type { BlueskyClient, OAuthSession } from '../../social-sdk/bluesky.js';
+import { change, type Scope } from './session.js';
+
+export const binding = (b: Scope, id: string) =>
+  [b.environment, b.workspaceId, b.brandId, id].join(':');
+function scoped(b: Scope, id: string) {
+  return and(
+    eq(credentials.accountId, id),
+    eq(credentials.workspaceId, b.workspaceId),
+    eq(credentials.brandId, b.brandId),
+    eq(credentials.environment, b.environment),
+  );
+}
+export async function imagePermissionError(tx: Tx, b: Scope, id: string) {
+  const [row] = await tx
+    .select({ allowed: credentials.canUpload })
+    .from(credentials)
+    .where(scoped(b, id))
+    .for('share');
+  if (row?.allowed === null) return 'media_permission_pending';
+  if (!row?.allowed) return 'media_reconnect_required';
+}
+export async function releaseSlot(tx: Tx, id: string) {
+  await lockSubscription(tx, id);
+  await tx.execute(
+    sql`update subscription_allocations set active_accounts=active_accounts-1,version=version+1,updated_at=clock_timestamp() where workspace_id=${id} and active_accounts>0`,
+  );
+}
+export async function revoke(tx: Tx, accountId: string, revision: Revision) {
+  const [account] = await tx
+    .select()
+    .from(socialAccounts)
+    .where(eq(socialAccounts.id, accountId))
+    .for('update');
+  if (!account?.active || account.environment !== 'live') return false;
+  const deleted = await tx
+    .delete(credentials)
+    .where(
+      and(
+        eq(credentials.accountId, accountId),
+        eq(credentials.id, revision.id),
+        eq(credentials.version, revision.version),
+      ),
+    )
+    .returning({ id: credentials.id });
+  if (!deleted.length) return false;
+  await tx
+    .update(socialAccounts)
+    .set({ ...change(await clock(tx)), active: false, isDefault: false })
+    .where(eq(socialAccounts.id, accountId));
+  await accountEvent(tx, accountId, 'reconnect_required', { type: 'system' });
+  await releaseSlot(tx, account.workspaceId);
+  await tx.insert(audit).values({
+    action: 'account.reconnect_required',
+    workspaceId: account.workspaceId,
+    environment: 'live',
+    resourceId: accountId,
+    channel: 'operator',
+  });
+  return true;
+}
+type Row = typeof credentials.$inferSelect;
+export type Revision = Pick<Row, 'id' | 'version'>;
+export type Ticket = Revision & { session: OAuthSession };
+type Step =
+  | { kind: 'wait' }
+  | { kind: 'ready'; value: Ticket }
+  | { kind: 'expired'; revision: Revision }
+  | { kind: 'refresh'; row: Row; session: OAuthSession; lease: string };
+export class CredentialError extends Error {
+  constructor(
+    readonly code:
+      | 'credential_read_failed'
+      | 'credential_unreadable'
+      | 'account_reconnect_required'
+      | 'credential_changed'
+      | 'refresh_in_progress'
+      | 'refresh_uncertain',
+  ) {
+    super(code);
+  }
+}
+export class TokenStore {
+  constructor(
+    private db: DatabaseService,
+    private client: BlueskyClient,
+  ) {}
+  async restorePermissions(reportError: () => void) {
+    let cursor: string | undefined;
+    for (;;) {
+      const rows: Row[] = await this.db.db
+        .select()
+        .from(credentials)
+        .where(
+          and(
+            isNull(credentials.canUpload),
+            isNull(credentials.lease),
+            cursor ? gt(credentials.id, cursor) : undefined,
+          ),
+        )
+        .orderBy(credentials.id)
+        .limit(100);
+      if (!rows.length) return;
+      for (const row of rows) {
+        cursor = row.id;
+        let session: OAuthSession;
+        try {
+          session = this.client.session(
+            row.sealed,
+            binding(row, row.accountId),
+          );
+        } catch {
+          reportError();
+          continue;
+        }
+        await this.db.db
+          .update(credentials)
+          .set({
+            canUpload: this.client.canUpload(session),
+            version: sql`version+1`,
+            updatedAt: sql`clock_timestamp()`,
+          })
+          .where(
+            and(
+              eq(credentials.id, row.id),
+              eq(credentials.version, row.version),
+              isNull(credentials.canUpload),
+            ),
+          );
+      }
+    }
+  }
+  async get(
+    b: Scope,
+    id: string,
+    refreshIfCurrent?: Revision,
+  ): Promise<Ticket> {
+    for (let i = 0; i < 310; i++) {
+      const next = await this.claim(b, id, refreshIfCurrent).catch(
+        (error: unknown) => {
+          if (error instanceof CredentialError) throw error;
+          throw new CredentialError('credential_read_failed');
+        },
+      );
+      if (next.kind === 'wait') {
+        await pause(200);
+        continue;
+      }
+      if (next.kind === 'ready') return next.value;
+      if (next.kind === 'expired') {
+        return this.invalidateRotation(id, next.revision);
+      }
+      return this.rotate(next);
+    }
+    throw new CredentialError('refresh_in_progress');
+  }
+  private claim(
+    b: Scope,
+    id: string,
+    refreshIfCurrent?: Revision,
+  ): Promise<Step> {
+    return this.db.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(credentials)
+        .where(scoped(b, id))
+        .for('update');
+      if (!row || b.environment !== 'live')
+        throw new CredentialError('account_reconnect_required');
+      const now = await clock(tx);
+      if (row.leaseUntil)
+        return row.leaseUntil > now
+          ? { kind: 'wait' }
+          : { kind: 'expired', revision: row };
+      let session: OAuthSession;
+      try {
+        session = this.client.session(row.sealed, binding(b, id));
+      } catch {
+        throw new CredentialError('credential_unreadable');
+      }
+      if (!needsRefresh(row, session, now, refreshIfCurrent))
+        return {
+          kind: 'ready',
+          value: { id: row.id, version: row.version, session },
+        };
+      const lease = randomUUID();
+      await tx
+        .update(credentials)
+        .set({ ...change(now), lease, leaseUntil: new Date(+now + 60000) })
+        .where(eq(credentials.id, row.id));
+      return { kind: 'refresh', row, lease, session };
+    });
+  }
+  private async rotate({
+    row,
+    session,
+    lease,
+  }: Extract<Step, { kind: 'refresh' }>) {
+    try {
+      const fresh = await this.client.refresh(session);
+      if (fresh.did !== session.did) throw new Error('Identity changed');
+      const sealed = this.client.seal(fresh, binding(row, row.accountId));
+      const saved = await this.db.db
+        .update(credentials)
+        .set({
+          sealed,
+          canUpload: this.client.canUpload(fresh),
+          version: sql`version+1`,
+          updatedAt: sql`clock_timestamp()`,
+          lease: null,
+          leaseUntil: null,
+        })
+        .where(
+          and(
+            eq(credentials.id, row.id),
+            eq(credentials.version, row.version + 1),
+            eq(credentials.lease, lease),
+            sql`refresh_until>clock_timestamp()`,
+          ),
+        )
+        .returning({ id: credentials.id, version: credentials.version });
+      if (!saved[0])
+        return this.invalidateRotation(row.accountId, {
+          id: row.id,
+          version: row.version + 1,
+        });
+      return { ...saved[0], session: fresh };
+    } catch {
+      return this.invalidateRotation(row.accountId, {
+        id: row.id,
+        version: row.version + 1,
+      });
+    }
+  }
+  private async invalidateRotation(
+    accountId: string,
+    revision: Revision,
+  ): Promise<never> {
+    const removed = await this.db.db.transaction((tx) =>
+      revoke(tx, accountId, revision),
+    );
+    throw new CredentialError(
+      removed ? 'refresh_uncertain' : 'credential_changed',
+    );
+  }
+}
+
+function needsRefresh(
+  row: Revision,
+  session: OAuthSession,
+  now: Date,
+  refreshIfCurrent?: Revision,
+) {
+  // Una solicitud anticipada solo puede rotar la revisión que observó.
+  const requested =
+    refreshIfCurrent?.id === row.id && refreshIfCurrent.version === row.version;
+  const due =
+    session.expiresAt && Date.parse(session.expiresAt) <= +now + 60000;
+  return requested || !!due;
+}
