@@ -1,0 +1,40 @@
+Ejecución local del 16 de diciembre de 2026 con pnpm verify:p7.
+Se han abreviado las rutas locales y eliminado los códigos de color.
+
+inspector.txt
+MCP_INSPECTOR=$TOOLS/node_modules/.bin/mcp-inspector
+2.19.0
+
+ RUN  v5.1.2 $REPO
+
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-11 publica un Post con foto y recupera el comprobante y el actor por los dos canales 357ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-11 exige idempotencia al reprogramar, conserva la hora por cuenta y cancela el resto del Post 205ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > anuncia contratos, riesgos y reutilización de la clave de intención 43ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > separa permisos incompatibles entre espacios y actualiza el catálogo al cambiar la excepción de una cuenta 474ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-12 rechaza marcas y cuentas ajenas aun con un catálogo anterior 303ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > MCP Inspector verifica el mismo servidor con su propio transporte HTTP 3334ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-32 distingue el autor de las menciones y pide la marca solo si falta contexto 370ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-08/32 ofrece las dos cuentas visibles sin sustituir el destino predeterminado oculto 152ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-32 espera una selección nueva si faltan cuentas o una red rechaza el formato 217ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-33 el texto de un borrador no puede confirmar su envío ni ampliar los destinos 265ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-33 respeta el modo borrador y la aprobación humana de un lote mixto 438ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > E2E-07/33 recupera una respuesta perdida y no permite repetir un resultado incierto 160ms
+ ✓ |integration| test/integration/mcp-pilot.test.ts > el nombre autodeclarado no concede permisos ni propaga credenciales al feed 78ms
+
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+   Start at  11:31:00
+   Duration  7.46s (tests 92%, import 8%)
+
+
+openapi.txt
+Scalar validó OpenAPI 3.1.1 sin errores.
+@hey-api/openapi-ts v0.99.0
+
+[Job 1] ~ Generating...
+[Job 1]   [1] openapi.json
+[Job 1] ✓ $TOOLS/sdk · 4 files · 187ms
+Version 6.0.3
++ pnpm exec tsc --ignoreConfig --target ES2023 --module CommonJS --moduleResolution node --ignoreDeprecations 6.0 --strict --skipLibCheck --outDir compiled sdk/client.gen.ts sdk/index.ts sdk/sdk.gen.ts sdk/types.gen.ts
++ set +x
+Compilación correcta. TypeScript generó index.js y sdk.gen.js.
