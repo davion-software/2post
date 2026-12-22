@@ -1,0 +1,2 @@
+ALTER TABLE "social_accounts" ADD COLUMN "account_type" text DEFAULT 'personal' NOT NULL;--> statement-breakpoint
+ALTER TABLE "social_accounts" ADD CONSTRAINT "account_type_valid" CHECK (account_type in ('personal','organization'));

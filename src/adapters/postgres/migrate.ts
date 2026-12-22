@@ -1,3 +1,4 @@
+import { PgBoss } from 'pg-boss';
 import { resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -17,5 +18,18 @@ export async function runMigrations(databaseUrl: string): Promise<void> {
     });
   } finally {
     await pool.end();
+  }
+}
+
+export async function prepareQueueSchema(connectionString: string) {
+  const boss = new PgBoss({
+    connectionString,
+    schedule: false,
+    supervise: false,
+  });
+  try {
+    await boss.start();
+  } finally {
+    await boss.stop();
   }
 }

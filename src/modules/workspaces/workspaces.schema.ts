@@ -5,10 +5,10 @@ import {
   index,
   pgTable,
   text,
-  timestamp,
   uuid,
+  unique,
 } from 'drizzle-orm/pg-core';
-import { users } from '../identity/identity.schema.js';
+import { timestamps, users } from '../identity/identity.schema.js';
 
 export const workspaces = pgTable(
   'workspaces',
@@ -19,17 +19,13 @@ export const workspaces = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     status: text('status').notNull().default('active'),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    ...timestamps(),
     version: bigint('version', { mode: 'bigint' })
       .notNull()
       .default(sql`1`),
   },
   (table) => [
+    unique().on(table.id, table.ownerUserId),
     index('workspaces_owner_user_id_idx').on(table.ownerUserId),
     check(
       'workspaces_status_check',

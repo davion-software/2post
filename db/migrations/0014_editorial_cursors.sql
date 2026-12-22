@@ -1,0 +1,5 @@
+CREATE INDEX "approval_cursor" ON "approval_requests" USING btree ("brand_id",date_trunc('milliseconds', "created_at" at time zone 'UTC'),"id");--> statement-breakpoint
+CREATE INDEX "history_cursor" ON "brand_history" USING btree ("brand_id",date_trunc('milliseconds', "created_at" at time zone 'UTC'),"id");--> statement-breakpoint
+CREATE INDEX "post_cursor" ON "posts" USING btree ("brand_id",date_trunc('milliseconds', "created_at" at time zone 'UTC'),"id");--> statement-breakpoint
+CREATE INDEX "publication_cursor" ON "publications" USING btree ("brand_id",date_trunc('milliseconds', "created_at" at time zone 'UTC'),"id");--> statement-breakpoint
+CREATE INDEX "delivery_cursor" ON "webhook_deliveries" USING btree ("endpoint_id",date_trunc('milliseconds', "created_at" at time zone 'UTC'),"id");

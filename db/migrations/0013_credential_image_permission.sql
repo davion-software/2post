@@ -1,0 +1,1 @@
+ALTER TABLE "social_credentials" ADD COLUMN "can_upload_images" boolean;

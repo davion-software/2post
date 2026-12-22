@@ -8,6 +8,104 @@
       "when": 1792628932201,
       "tag": "0000_initial_identity_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797395890308,
+      "tag": "0001_access_and_entitlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797397109452,
+      "tag": "0002_social_account_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797428885545,
+      "tag": "0003_text_publishing",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797430243064,
+      "tag": "0004_demo_invitation_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797430642858,
+      "tag": "0005_durable_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797431959054,
+      "tag": "0006_bluesky_pilot",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797434259121,
+      "tag": "0007_temporary_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797435846110,
+      "tag": "0008_signed_events_and_brand_transfer",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797436584469,
+      "tag": "0009_transfer_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797438994878,
+      "tag": "0010_pilot_reliability",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797439256132,
+      "tag": "0011_restore_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797440094160,
+      "tag": "0012_incident_monitoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797444124787,
+      "tag": "0013_credential_image_permission",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797449813936,
+      "tag": "0014_editorial_cursors",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,5 @@
+ALTER TABLE "brand_transfers" ADD COLUMN "staged_digest" text;--> statement-breakpoint
+ALTER TABLE "brand_transfers" ADD CONSTRAINT "transfer_target_key" UNIQUE("destination_workspace_id","environment","destination_id","id");--> statement-breakpoint
+ALTER TABLE "brand_history" ADD CONSTRAINT "history_destination" FOREIGN KEY ("workspace_id","environment","brand_id","transfer_id") REFERENCES "public"."brand_transfers"("destination_workspace_id","environment","destination_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "webhook_endpoints" ADD CONSTRAINT "hook_authority" FOREIGN KEY ("environment","api_key_id") REFERENCES "public"."api_keys"("environment","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "brand_transfers" ADD CONSTRAINT "transfer_staged" CHECK (status not in ('staged','completed') or staged_digest is not null);
