@@ -69,7 +69,7 @@ Trabajos (JTBD):
 - Posts reutilizables, overrides por red y por destino, publicación inmediata y programada, cancelación, edición y reprogramación de lo programado, retry seguro y reconciliación de resultados desconocidos.
 - REST `/v1`, MCP sobre Streamable HTTP, webhooks firmados, feed de eventos, rate limits, logs sin secretos, métricas definidas.
 - Integraciones live mediante adapters directos de Social SDK detrás de `SocialGateway` (D-16).
-- Producción alojada en AWS, región US East (N. Virginia, `us-east-1`) (D-23).
+- Producción alojada en Railway (D-23).
 
 El lanzamiento comercial usa los planes y límites de §12.5. Un piloto de 3 a 5 design partners puede recibir acceso gratuito explícito y acotado; no crea un plan gratuito de X para el público.
 
@@ -1133,7 +1133,7 @@ El snapshot del evento contiene metadata pública mínima y versión; no incluye
 
 ### 14.5 Despliegue (DEP)
 
-**DEP-01 [P]** 2post hosted se aloja en [AWS](references/C2.md), región US East (N. Virginia, `us-east-1`) (D-23). API, PostgreSQL, workers y almacenamiento primario de objetos van en esa misma región cuando sea posible.
+**DEP-01 [P]** 2post hosted se aloja en [Railway](adr/0022-railway-para-el-piloto.md) (D-23). API, PostgreSQL, workers y almacenamiento primario de objetos van en la misma región cuando sea posible.
 
 **DEP-02 [P]** Credenciales sociales cifradas con claves gestionadas fuera de la base de datos (servicio externo de gestión de claves en hosted). Base de datos, backups, snapshots y objetos también se cifran en reposo.
 
@@ -1277,7 +1277,7 @@ D-01 a D-13 son decisiones rutinarias del refinamiento, propuestas explícitas q
 | D-20 | X con pago por consumo: en hosted paga la cuenta de desarrollador de 2post con presupuesto, cuotas y topes; en self-hosted, el operador con sus credenciales | No hay tier mensual obligatorio y los posts con URL cuestan mucho más |
 | D-21 | La misma cuenta externa puede conectarse en varios workspaces, con autorización y credenciales independientes | Productos distintos sobre 2post; la identidad externa nunca concede acceso cruzado |
 | D-22 | Retención por clase de dato con los plazos del TRD, separada para Post/Publication y logs, con borrado a solicitud | El ciclo de vida del contenido no es el de los logs |
-| D-23 | Producción en AWS `us-east-1`, componentes en la misma región, sin promesa de residencia | Elección operativa inicial con latencia y coste simples |
+| D-23 | Producción en Railway, componentes en la misma región, sin promesa de residencia | Ensayo ya verificado y coste acorde con un piloto ([ADR 0022](adr/0022-railway-para-el-piloto.md)) |
 | D-24 | Bluesky: facets de enlace generados por el adapter de Social SDK, con offsets UTF-8 | URLs clicables sin alterar el texto visible |
 | D-25 | Acceso de pago desde el lanzamiento, Sandbox con 0 X live, Builder USD 9 y Pro USD 29, X con prepago separado; piloto gratuito acotado | Validar disposición a pagar sin construir una plataforma de facturación |
 | D-26 | Node.js 24 LTS; aplicación NestJS CommonJS con TypeScript nodenext e importación dinámica del SDK ESM en su adapter | Compatibilidad sin convertir todo el backend a ESM |
@@ -1310,7 +1310,7 @@ El founder respondió Q-01 a Q-11 el 2026-10-21.
 | Q-07 | ¿Quién paga la API de X y qué tier se necesita? | Hosted usa créditos de 2post: USD 50 iniciales, topes USD 90 interno y 100 consola, Sandbox con 0 X live, X prepago en planes de pago (COST y COM) | Presupuesto y oferta inicial resueltos. Pendientes compra, configuración y verificación real de acceso, cuotas y costos auxiliares |
 | Q-08 | ¿La misma cuenta social en varios workspaces? | Sí, con autorización independiente por workspace (D-21, ACC-09) | Resuelta |
 | Q-09 | Retención de attempts, eventos y logs | Plazos del TRD por clase de dato, borrado a solicitud y logs sin secretos (D-22, RET) | Resuelta para el MVP. No es una revisión legal |
-| Q-10 | ¿Dónde desplegar 2post? | AWS `us-east-1`, sin promesa de residencia (D-23, DEP) | Resuelta |
+| Q-10 | ¿Dónde desplegar 2post? | Railway, sin promesa de residencia (D-23, DEP) | Resuelta |
 | Q-11 | ¿Bluesky debe generar facets para los enlaces? | Sí, con offsets UTF-8; menciones y hashtags después (D-24, NET-03) | Resuelta |
 
 ## 20. Trazabilidad con el brief

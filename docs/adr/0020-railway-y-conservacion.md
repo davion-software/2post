@@ -1,6 +1,6 @@
 # 0020. Despliegue manual en Railway y conservación por plazos
 
-El ensayo hospedado usa Railway Hobby. [AWS](0019-piloto-aws.md) sigue siendo el diseño de producción, fuera del presupuesto actual.
+El ensayo hospedado usa Railway Hobby. El [ADR 0022](0022-railway-para-el-piloto.md) extiende la decisión al piloto real.
 
 ## Despliegue desde un commit elegido
 

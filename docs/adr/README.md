@@ -20,8 +20,9 @@ Las decisiones registran el motivo de una alternativa que afecta a futuros cambi
 - [0016. Eventos firmados y entrega de una marca](0016-eventos-y-transferencias.md)
 - [0017. Medición y recuperación del piloto](0017-recuperacion-y-medicion.md)
 - [0018. Origen público y despliegue en Unkey](0018-produccion-unkey.md) (sustituido)
-- [0019. Piloto en AWS y PostgreSQL privado](0019-piloto-aws.md)
+- [0019. Piloto en AWS y PostgreSQL privado](0019-piloto-aws.md) (sustituido)
 - [0020. Despliegue manual en Railway y conservación por plazos](0020-railway-y-conservacion.md)
 - [0021. Reducción automática de imágenes que no caben](0021-reduccion-automatica-de-imagenes.md)
+- [0022. Railway aloja el piloto real](0022-railway-para-el-piloto.md)
 
 Añade decisiones con numeración consecutiva. Explica el contexto, la decisión y la consecuencia que un lector no pueda deducir del código.

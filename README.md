@@ -26,9 +26,9 @@ La [migración 0014](db/migrations/0014_editorial_cursors.sql) añade cinco índ
 
 [C2.3](docs/references/C2.3.md) explica cómo desplegar PostgreSQL privado, el migrador, el worker y la API en Railway Hobby con datos sintéticos. La [infraestructura como código](.railway/railway.ts) está aplicada en el entorno `preview`. Para ensayarlo en Docker sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.
 
-## Diseño de producción en AWS
+## Producción
 
-[C1](docs/references/C1.md) prepara una imagen para API, worker y migraciones. Desde el host, `bash scripts/check-production.sh` la comprueba en una red Docker aislada. [C2](docs/references/C2.md) describe el despliegue en AWS con ECS Fargate. [C2.1](docs/references/C2.1.md) detalla la selección de RDS PostgreSQL, S3 y KMS, el ensayo de permisos y el presupuesto mensual. El entorno remoto sigue pendiente de aprovisionamiento y validación.
+[C1](docs/references/C1.md) prepara una imagen para API, worker y migraciones. Desde el host, `bash scripts/check-production.sh` la comprueba en una red Docker aislada. El piloto real se alojará en Railway, según el [ADR 0022](docs/adr/0022-railway-para-el-piloto.md). Faltan las copias externas, la custodia de claves y las alertas. [C2](docs/references/C2.md) y [C2.1](docs/references/C2.1.md) conservan el diseño alternativo en AWS.
 
 ## Iniciar con Docker Compose
 
@@ -215,4 +215,4 @@ El [mapa de arquitectura](docs/ARCHITECTURE.md) describe ownership y contratos. 
 - [Unidad de facturación por destino](docs/COMMERCIAL-PLAN.md#unidad-de-facturación) y [evaluación de Post for Me](docs/references/POST-FOR-ME.md)
 - [Índice y fuentes](docs/README.md)
 
-El lanzamiento previsto usa cobro externo y activación manual. La producción prevista se aloja en AWS, región `us-east-1`.
+El lanzamiento previsto usa cobro externo y activación manual. La producción prevista se aloja en Railway.

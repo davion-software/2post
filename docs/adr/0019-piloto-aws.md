@@ -1,5 +1,7 @@
 # 0019. Piloto en AWS y PostgreSQL privado
 
+**Sustituido el 23 de diciembre de 2026 por el [ADR 0022](0022-railway-para-el-piloto.md).**
+
 Decisión del 16 de diciembre de 2026. Sustituye el [ADR 0018](0018-produccion-unkey.md) y actualiza D-23. El [diseño de C2](../references/C2.md) sigue pendiente de despliegue.
 
 ## Motivo

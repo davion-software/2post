@@ -38,7 +38,7 @@ El founder resolvió Q-01 a Q-11 el 2026-10-21 (PRD §18 y §19). Consecuencias 
 - Imágenes: sanitización de metadatos por defecto; entrada binaria, multipart, URL y `mediaId`.
 - LinkedIn solo con perfiles personales, con `accountType` desde la primera migración.
 - La misma cuenta en varios workspaces, con autorización independiente.
-- Producción en AWS ECS Fargate `us-east-1`; retención del TRD con borrado a solicitud.
+- Producción en Railway ([ADR 0022](adr/0022-railway-para-el-piloto.md)); retención del TRD con borrado a solicitud.
 - Bluesky con facets de enlace y offsets UTF-8.
 
 Pendientes que bloquean habilitar live, pero no documentar ni construir en test:
@@ -46,7 +46,7 @@ Pendientes que bloquean habilitar live, pero no documentar ni construir en test:
 - Comprar los USD 50 iniciales de créditos de X aprobados y configurar topes USD 90 interno y USD 100 en consola, sin recarga automática. Sandbox tiene 0 X live; Builder y Pro usan prepago X separado. Son tareas de lanzamiento, no compras realizadas.
 - Verificar acceso real a endpoints, cuotas y condiciones comerciales de X antes del lanzamiento.
 - Aprobación de la app de LinkedIn para publicar en perfiles de miembro.
-- Cuenta de AWS, dominio HTTPS y callbacks registrados en cada red (G-06), política de privacidad y términos (G-07).
+- Dominio HTTPS y callbacks registrados en cada red (G-06), política de privacidad y términos (G-07).
 
 Las puertas G-01 a G-07 del PRD corresponden al piloto y al MVP. G-08 a G-11 se verifican en las [ampliaciones](#ampliaciones-después-del-mvp).
 
@@ -233,7 +233,7 @@ Criterio de salida: E2E-11, E2E-32 y E2E-33 demostrados en el piloto; datos MCP 
 
 Requisitos: MET, OBS, RL y todos los E2E de fase P. Depende de P1 a P7 y gates de al menos una red.
 
-Trabajo: desplegar API y worker en AWS ECS Fargate `us-east-1`, con PostgreSQL y objetos privados próximos a la aplicación, red privada, permisos separados y gestión externa de claves, backups cifrados, secretos externos, TLS y callbacks reales. Configurar presupuesto, alertas y tope de X antes del primer envío live. Preparar el cobro externo y runbook de verificación manual, activación, recarga, expiración y ajustes. Validar el primer ciclo de pago y concesiones acotadas del piloto sin crear una suite de facturación. Fijar y publicar retención de registros comerciales y condiciones de devolución antes del primer cobro. Registrar contadores por entorno y red, histogramas, alertas por unknown, retraso y webhook deshabilitado. Añadir runbook de retry seguro, reconexión, resolución manual, recuperación de DB, borrado a solicitud del owner y programadas `missed`.
+Trabajo: desplegar API y worker en Railway, con PostgreSQL en red privada, permisos separados y gestión externa de claves, backups cifrados, secretos externos, TLS y callbacks reales. Configurar presupuesto, alertas y tope de X antes del primer envío live. Preparar el cobro externo y runbook de verificación manual, activación, recarga, expiración y ajustes. Validar el primer ciclo de pago y concesiones acotadas del piloto sin crear una suite de facturación. Fijar y publicar retención de registros comerciales y condiciones de devolución antes del primer cobro. Registrar contadores por entorno y red, histogramas, alertas por unknown, retraso y webhook deshabilitado. Añadir runbook de retry seguro, reconexión, resolución manual, recuperación de DB, borrado a solicitud del owner y programadas `missed`.
 
 Prueba de carga según TRD: 20 workspaces, 500 cuentas mock, 20 requests/s durante 10 min y burst de 500 programadas. Reportar hardware, concurrencia, p95/p99, errores y cuota por cuenta. Separar ese escenario de muchas publicaciones en una cuenta; un proveedor serializado no permite prometer throughput ilimitado.
 
@@ -243,7 +243,7 @@ Criterio de salida: E2E-01 a E2E-41 en alcance P, al menos una red completa en l
 
 ### Preparación de la apertura
 
-[C1](references/C1.md) incorpora el origen HTTPS, el cliente web de Bluesky, el dominio WebAuthn, los procesos de producción y su verificación local. [C2](references/C2.md) define el despliegue en AWS. [C2.1](references/C2.1.md) selecciona los servicios, estima el coste y comprueba roles contra PostgreSQL local. [C2.3](references/C2.3.md) prepara el ensayo en Railway Hobby con PostgreSQL interno y pruebas sintéticas. Falta revisar el plan remoto antes de crear recursos. La configuración de producción supera el presupuesto actual de 5 USD mensuales. Siguen pendientes los adaptadores S3 y KMS, la restauración en AWS y las verificaciones externas de P8.
+[C1](references/C1.md) incorpora el origen HTTPS, el cliente web de Bluesky, el dominio WebAuthn, los procesos de producción y su verificación local. [C2.3](references/C2.3.md) documenta el ensayo desplegado en Railway Hobby con PostgreSQL interno y publicaciones simuladas. El [ADR 0022](adr/0022-railway-para-el-piloto.md) elige Railway para el piloto real. [C2](references/C2.md) y [C2.1](references/C2.1.md) conservan la alternativa en AWS. Siguen pendientes las copias externas con restauración probada, la custodia de claves, las alertas externas y las verificaciones externas de P8.
 
 ## 12. P9: completar las redes objetivo y el MVP
 

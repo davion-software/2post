@@ -14,7 +14,7 @@ El [registro de P0](references/P0.md) documenta las pruebas de los tres adaptado
 
 MCP permite que un agente use el producto; no requiere un modelo de IA dentro de 2post. Generación y refinamiento de contenido, elección de modelo, facturación automatizada y plataforma editorial quedan fuera de esta implementación. El acceso de pago con cobro externo y activación manual sí entra en el MVP (PRD COM).
 
-Producción en [AWS ECS Fargate](references/C2.md), región `us-east-1` (PRD DEP-01). API pública y worker privado con imágenes idénticas y procesos independientes. El [ADR 0019](adr/0019-piloto-aws.md) fija la entrada por ALB, RDS PostgreSQL privado, S3 y KMS. [C2.1](references/C2.1.md) separa el diseño de las verificaciones pendientes.
+Producción en [Railway](references/C2.3.md) (PRD DEP-01). API pública y worker privado con imágenes idénticas y procesos independientes. El [ADR 0022](adr/0022-railway-para-el-piloto.md) explica la elección y las protecciones pendientes antes de admitir datos reales.
 
 ### 1.1 Adapter HTTP y criterio de revisión
 
