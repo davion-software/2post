@@ -39,6 +39,17 @@ const ready = and(
   inArray(deliveries.status, ['pending', 'retry', 'delivering']),
   lte(deliveries.nextAt, sql`statement_timestamp()`),
 );
+// Cada espacio compite con su entrega más antigua. Las que ya están en curso le restan turno.
+const turns = sql`(
+ select ready.id,row_number() over(partition by ready.workspace_id order by ready.next_attempt_at,ready.id)
+  +(select count(*) from webhook_deliveries busy where busy.workspace_id=ready.workspace_id
+    and busy.status='delivering' and busy.next_attempt_at>statement_timestamp()) as turn
+ from webhook_deliveries ready
+ join webhook_endpoints h on h.id=ready.endpoint_id and h.status='active'
+ join brands b on b.id=h.brand_id and b.status='active'
+ where ready.status in ('pending','retry','delivering') and ready.next_attempt_at<=statement_timestamp()
+) turns`;
+const slots = 4;
 const backoff = [10, 60, 300, 1800, 7200, 28800, 46800];
 async function authorized(tx: Tx, h: Hook) {
   try {
@@ -68,8 +79,9 @@ async function claim(tx: Tx): Promise<Work | undefined> {
     .innerJoin(hooks, eq(hooks.id, deliveries.endpointId))
     .innerJoin(publicEvents, eq(publicEvents.id, deliveries.eventId))
     .innerJoin(brands, eq(brands.id, hooks.brandId))
+    .innerJoin(turns, sql`turns.id=${deliveries.id}`)
     .where(ready)
-    .orderBy(deliveries.nextAt, deliveries.id)
+    .orderBy(sql`turns.turn`, deliveries.nextAt, deliveries.id)
     .limit(1)
     .for('update', { of: [hooks, deliveries], skipLocked: true });
   if (!candidate) return;
@@ -211,6 +223,7 @@ async function housekeeping(tx: Tx) {
 }
 export class WebhookWorker {
   private nextCleanup = 0;
+  private busy = 0;
   constructor(
     private db: DatabaseService,
     private root: string,
@@ -218,19 +231,40 @@ export class WebhookWorker {
       post: webhookTransport.post.bind(webhookTransport),
     },
   ) {}
+  // Puede llamarse de nuevo antes de terminar. Un receptor lento solo ocupa su hueco.
   async tick() {
     if (Date.now() >= this.nextCleanup) {
-      await this.db.db.transaction(housekeeping);
       this.nextCleanup = Date.now() + 60000;
+      await this.db.db.transaction(housekeeping);
     }
+    const free = slots - this.busy;
+    if (free <= 0) return;
+    this.busy += free;
+    let started = 0;
+    try {
+      started = await this.countReady(free);
+    } finally {
+      this.busy -= free - started;
+    }
+    const results = await Promise.allSettled(
+      Array.from({ length: started }, () =>
+        this.deliver().finally(() => {
+          this.busy--;
+        }),
+      ),
+    );
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
+  }
+  private async countReady(limit: number) {
     const pending = await this.db.db
       .select({ id: deliveries.id })
       .from(deliveries)
       .innerJoin(hooks, eq(hooks.id, deliveries.endpointId))
       .innerJoin(brands, eq(brands.id, hooks.brandId))
       .where(ready)
-      .limit(4);
-    await Promise.all(pending.map(() => this.deliver()));
+      .limit(limit);
+    return pending.length;
   }
   async deliver() {
     const task = await this.db.db.transaction(claim);

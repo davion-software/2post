@@ -738,3 +738,47 @@ it('entrega un evento firmado por cada una de las tres publicaciones simuladas c
   expect(ids).toEqual(new Set(sent.map((p) => p.id)));
   expect((await rest(d.key, 'posts')).json().data[0].status).toBe('published');
 });
+
+it('un espacio con muchas entregas atrasadas y receptores lentos no aplaza las de otro', async () => {
+  await db().execute(
+    sql`update webhook_deliveries set status='cancelled',updated_at=now(),version=version+1 where status in ('pending','retry','delivering')`,
+  );
+  const noisy = await demo(),
+    quiet = await demo();
+  for (let i = 0; i < 4; i++) await subscribe(noisy);
+  for (let i = 0; i < 5; i++) await publish(noisy);
+  await db().execute(
+    sql`update webhook_deliveries set next_attempt_at=now()-interval '1 hour',updated_at=now(),version=version+1 where brand_id=${noisy.brandId}`,
+  );
+  await subscribe(quiet);
+  await publish(quiet);
+  const order: string[] = [];
+  const release: (() => void)[] = [];
+  const worker = new WebhookWorker(local.database, local.pepper, {
+    post: async ({ body }) => {
+      const { brandId } = JSON.parse(body) as { brandId: string };
+      order.push(brandId);
+      if (brandId === noisy.brandId)
+        await new Promise<void>((resolve) => release.push(resolve));
+      return 204;
+    },
+  });
+  const first = worker.tick();
+  await expect.poll(() => order).toContain(quiet.brandId);
+  await expect.poll(() => release.length).toBe(3);
+  // Los tres huecos ocupados siguen esperando. El cuarto atiende al otro espacio.
+  await publish(quiet);
+  const second = worker.tick();
+  await expect
+    .poll(() => order.filter((id) => id === quiet.brandId))
+    .toHaveLength(2);
+  let ended = false;
+  const all = Promise.all([first, second]).finally(() => {
+    ended = true;
+  });
+  while (!ended) {
+    release.splice(0).forEach((done) => done());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  await all;
+});
