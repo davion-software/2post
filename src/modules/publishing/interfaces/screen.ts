@@ -44,9 +44,11 @@ function show(data){
  if(t.image){
  const picture=document.createElement('img');
  picture.alt=t.content.media[0].altText||'';
- picture.src=data.images[t.image.mediaId];
+ picture.src=data.images[t.image.sha256];
  card.append(picture);
  line(card,'small',t.image.width+' × '+t.image.height+' · '+t.image.mimeType+' · '+t.image.bytes+' bytes');
+ const resized=t.warnings.find(w=>w.code==='media_resized');
+ if(resized)line(card,'p','Imagen reducida para '+t.network+' · Antes '+resized.from.width+' × '+resized.from.height);
  line(card,'p',picture.alt?'Texto alternativo · '+picture.alt:'Sin texto alternativo');
  }
  if(t.network==='x')line(card,'small','Simulación de X · USD '+(t.simulatedXChargeMicros/1000000).toFixed(2)+' · Cargo real USD 0,00');

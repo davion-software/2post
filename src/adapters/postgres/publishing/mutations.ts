@@ -141,7 +141,13 @@ async function build(
     await checkHistory(s, intent);
     if (snapshot.image) {
       const images = await lookupImages(s, b, snapshot.content.media);
-      if (images.get(snapshot.image.mediaId)?.sha256 !== snapshot.image.sha256)
+      const stored = images.get(snapshot.image.mediaId);
+      // La revisión pudo fijar la imagen o su copia reducida.
+      if (
+        ![stored?.sha256, stored?.reduced?.sha256].includes(
+          snapshot.image.sha256,
+        )
+      )
         fail('media_not_found');
     }
   }

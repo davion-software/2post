@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql, asc, getTableColumns } from 'drizzle-orm';
+import { and, eq, isNull, sql, asc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import {
   posts,
@@ -21,11 +21,10 @@ import {
 } from '../../../modules/publishing/publishing.contracts.js';
 import type { Tx } from '../access/directory.js';
 import { hash, type Scope } from './session.js';
-import { space, draftRefs } from './images.js';
+import { space, draftRefs, imageMetadata } from './images.js';
 import type { Snapshot } from '../../../modules/publishing/domain/plan.js';
 
 export type Transfer = typeof transfers.$inferSelect;
-const { payload: _bytes, ...metadata } = getTableColumns(images);
 const pending = ['queued', 'scheduled', 'retry_scheduled'];
 function target(t: Snapshot) {
   return {
@@ -51,7 +50,7 @@ export async function inventory(tx: Tx, id: string) {
     .where(eq(socialAccounts.brandId, id))
     .orderBy(socialAccounts.id);
   const media = await tx
-    .select(metadata)
+    .select(imageMetadata)
     .from(images)
     .where(and(eq(images.brandId, id), sql`status<>'deleted'`))
     .orderBy(images.id);
@@ -194,8 +193,8 @@ async function copyAssets(tx: Tx, b: Scope, data: Items, refs: Ids) {
   for (const m of data.media) {
     const id = refs.local(m.id);
     const result =
-      await tx.execute(sql`insert into media_assets(id,workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,expires_at)
- select ${id},${b.workspaceId},environment,${b.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,
+      await tx.execute(sql`insert into media_assets(id,workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,expires_at)
+ select ${id},${b.workspaceId},environment,${b.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,
  greatest(expires_at,clock_timestamp()+interval '7 days',(select max(p.updated_at)+interval '90 days' from media_uses u join publications p on p.id=u.publication_id where u.media_id=${m.id}))
  from media_assets where id=${m.id} and status='ready' and sha256=${m.sha256}`);
     if (!result.rowCount) fail('transfer_changed', 409);

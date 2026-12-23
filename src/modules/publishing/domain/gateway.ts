@@ -1,7 +1,8 @@
 import { parseTweet, extractUrls } from 'twitter-text';
 import {
+  maxImageBytes,
   mimeTypes,
-  type ImageInfo,
+  type StoredImage,
   networks,
   type behaviors,
 } from '../publishing.contracts.js';
@@ -53,7 +54,33 @@ export function catalog(test: boolean, pilot = false) {
   };
 }
 const imageLimit = (network: Network) =>
-  network === 'bluesky' ? 2000000 : 5242880;
+  network === 'bluesky' ? 2000000 : maxImageBytes;
+export const smallestImageLimit = Math.min(...networks.map(imageLimit));
+// Usa la copia reducida solo si la imagen no cabe en la red. El aviso acompaña al contenido que se revisa.
+function chooseImage(network: Network, stored?: StoredImage) {
+  if (!stored) return { image: undefined, warnings: [] };
+  const { reduced, ...image } = stored;
+  const limit = imageLimit(network);
+  if (image.bytes <= limit || !reduced || reduced.bytes > limit)
+    return { image, warnings: [] };
+  const { width, height, bytes } = image;
+  return {
+    image: { ...image, ...reduced },
+    warnings: [
+      {
+        code: 'media_resized',
+        field: 'media[0]',
+        from: { width, height, bytes },
+        to: {
+          width: reduced.width,
+          height: reduced.height,
+          bytes: reduced.bytes,
+        },
+        limit,
+      },
+    ],
+  };
+}
 type Issue = { code: string; length?: number; [key: string]: unknown };
 function characterCount(network: Network, text: string) {
   return network === 'bluesky'
@@ -81,7 +108,8 @@ function checkBytes(text: string, errors: Issue[]) {
       limit: limits.bluesky.maxTextBytes,
     });
 }
-export function inspect(network: Network, text: string, image?: ImageInfo) {
+export function inspect(network: Network, text: string, stored?: StoredImage) {
+  const { image, warnings } = chooseImage(network, stored);
   const errors = image && text === '' ? [] : textErrors(network, text);
   if (image && image.bytes > imageLimit(network))
     errors.push({
@@ -101,6 +129,7 @@ export function inspect(network: Network, text: string, image?: ImageInfo) {
         }
       : {}),
     errors,
+    warnings,
     image,
   };
 }

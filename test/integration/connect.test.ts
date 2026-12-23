@@ -5,7 +5,7 @@ import {
 } from '@modelcontextprotocol/client';
 import sharp from 'sharp';
 import { connections } from '../../scripts/examples/saas.mjs';
-import { sourcePhoto } from '../helpers/photo.js';
+import { noisyPhoto, sourcePhoto } from '../helpers/photo.js';
 import {
   createApiApplication,
   loadConfig,
@@ -788,10 +788,16 @@ function upload(
     payload,
   });
 }
-async function photo(key: string, brandId: string) {
-  const r = await upload(key, brandId, await sourcePhoto());
+async function photo(key: string, brandId: string, large = false) {
+  const input = large ? await noisyPhoto(2100, 1500) : await sourcePhoto();
+  const r = await upload(key, brandId, input);
   expect(r.statusCode, r.body).toBe(201);
-  return r.json<{ mediaId: string; bytes: number; sha256: string }>();
+  return r.json<{
+    mediaId: string;
+    bytes: number;
+    sha256: string;
+    reduced?: { bytes: number; sha256: string };
+  }>();
 }
 it('prepara una sola vez la foto orientada, hereda imagen y alt por cuenta y publica los mismos bytes', async () => {
   const { key, accountId, brandId, scope, client, calls } = await live();
@@ -1170,7 +1176,7 @@ it('MCP aplica 2 MiB al archivo decodificado y REST acepta 5 MiB', async () => {
     await client.close();
   }
 });
-it('REST y MCP comparten el catálogo y bloquean una foto que excede el límite de Bluesky', async () => {
+it('REST y MCP comparten el catálogo y avisan de la foto reducida para Bluesky', async () => {
   const { brandId, key, accountId, calls } = await live();
   const agent = await publisher(key, brandId);
   const client = await mcp(agent);
@@ -1201,6 +1207,16 @@ it('REST y MCP comparten el catálogo y bloquean una foto que excede el límite 
       content: { text: '', media: [{ mediaId }] },
       targets: [{ accountId }],
     };
+    const adapted = await client.callTool({
+      name: 'publish',
+      arguments: { ...payload, idempotencyKey: randomUUID() },
+    });
+    expect(adapted.structuredContent).toMatchObject({
+      publications: [{ status: 'queued' }],
+    });
+    await local.database.db.execute(
+      sql`update media_assets set reduced_payload=null,reduced_bytes=null,reduced_width=null,reduced_height=null,reduced_sha256=null,updated_at=now(),version=version+1 where id=${mediaId}`,
+    );
     const report = await rest(agent, 'publish/validate', payload);
     expect(report.json()).toMatchObject({
       decision: 'blocked',
@@ -1284,7 +1300,7 @@ it('transfiere el almacenamiento tras reservarlo y conserva el consumo del orige
   const to = target.owner.workspaceId;
   const db = local.database.db;
   const agent = await publisher(key, brandId);
-  const image = await photo(agent, brandId);
+  const image = await photo(agent, brandId, true);
   const send = async () => {
     const r = await rest(agent, 'publish', {
       brandId,
@@ -1354,6 +1370,24 @@ it('transfiere el almacenamiento tras reservarlo y conserva el consumo del orige
   });
   await worker.run(pending);
   expect(calls.creates).toBe(1);
+  expect(calls.uploads.map((u) => u.sha)).toEqual([image.reduced!.sha256]);
+  const copies = await db.execute(
+    sql`select status,sha256,reduced_sha256,reduced_payload is not null as kept from media_assets where workspace_id in (${scope.workspaceId},${to}) order by status`,
+  );
+  expect(copies.rows).toEqual([
+    {
+      status: 'deleted',
+      sha256: image.sha256,
+      reduced_sha256: null,
+      kept: false,
+    },
+    {
+      status: 'ready',
+      sha256: image.sha256,
+      reduced_sha256: image.reduced!.sha256,
+      kept: true,
+    },
+  ]);
   expect(await usage(to)).toEqual({
     used: 0,
     reserved: 0,
@@ -1373,7 +1407,7 @@ it('transfiere el almacenamiento tras reservarlo y conserva el consumo del orige
 async function failedDestination({
   withImage = false,
   reviewRetry = false,
-}: { withImage?: boolean; reviewRetry?: boolean } = {}) {
+}: { withImage?: boolean | 'large'; reviewRetry?: boolean } = {}) {
   const { key, accountId, brandId, scope, client, calls } = await live();
   const agent = await publisher(key, brandId);
   const { agentId } = (await rest(agent, 'me')).json<{ agentId: string }>();
@@ -1385,7 +1419,9 @@ async function failedDestination({
       autonomy:
         action === 'retry' && reviewRetry ? 'approval_required' : 'direct',
     });
-  const image = withImage ? await photo(agent, brandId) : undefined;
+  const image = withImage
+    ? await photo(agent, brandId, withImage === 'large')
+    : undefined;
   const targets = [{ accountId }];
   const r = await rest(agent, 'publish', {
     brandId,
@@ -1614,6 +1650,16 @@ it.each(['expired', 'replaced'])(
     expect(await d.usage()).toEqual({ used: 0, reserved: 0 });
   },
 );
+
+it('reintenta con la misma copia reducida que se aceptó', async () => {
+  const d = await failedDestination({ withImage: 'large' });
+  const retry = await d.retry();
+  expect(retry.statusCode, retry.body).toBe(200);
+  await d.run(d.id, retry.json().version);
+  expect(await d.detail()).toMatchObject({ status: 'published' });
+  const { sha256 } = d.image!.reduced!;
+  expect(d.calls.uploads.map((u) => u.sha)).toEqual([sha256, sha256]);
+});
 
 it('conserva la foto original del día 89 al ejecutar el reintento tras la limpieza', async () => {
   const d = await removeDraftPhoto();

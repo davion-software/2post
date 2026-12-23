@@ -284,7 +284,7 @@ export const endpoints = {
       altText,
     }),
     description:
-      'Prepara una imagen privada de la marca. MCP admite hasta 2 MiB en base64. Admite JPEG de hasta 25 megapíxeles, PNG de 16 y WebP de 12,5, u 8 sin pérdida. Repite idempotencyKey para recuperar la misma carga. Usa mediaId para adjuntarla.',
+      'Prepara una imagen privada de la marca. MCP admite hasta 2 MiB en base64. Admite JPEG de hasta 25 megapíxeles, PNG de 16 y WebP de 12,5, u 8 sin pérdida. Si pesa demasiado para 2post o para una red, se reducen sus dimensiones sin recortar. validate_post lo indica en warnings. Repite idempotencyKey para recuperar la misma carga. Usa mediaId para adjuntarla.',
   },
   get_media: {
     method: 'GET',
@@ -610,6 +610,7 @@ export class PublishingError extends Error {
     super(code);
   }
 }
+export const maxImageBytes = 5 * 1024 * 1024;
 export function fail(code: string, status = 422, details?: Payload): never {
   throw new PublishingError(status, code, details);
 }
@@ -625,6 +626,11 @@ const imageInfo = z.strictObject({
   mimeType,
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
+const reducedImage = imageInfo.omit({ mediaId: true, mimeType: true });
+// Copia más pequeña para las redes donde no cabe la imagen preparada.
+export type StoredImage = ImageInfo & {
+  reduced?: z.infer<typeof reducedImage>;
+};
 const snapshot = z.looseObject({
   image: imageInfo.optional(),
   accountId: id,
@@ -782,6 +788,8 @@ const imageSchema = imageInfo.extend({
   saved: z.literal(false),
   version,
   metadataStripped: z.literal(true),
+  resizedFrom: z.strictObject({ width: version, height: version }).optional(),
+  reduced: reducedImage.optional(),
   altText,
   expiresAt: z.iso.datetime().nullable(),
   retentionReasons: z.array(z.string()),

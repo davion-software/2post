@@ -655,6 +655,13 @@ export const images = pgTable(
     sha256: text('sha256').notNull(),
     altText: text('alt_text'),
     payload: privateBytes('payload'),
+    originalWidth: integer('original_width'),
+    originalHeight: integer('original_height'),
+    reducedPayload: privateBytes('reduced_payload'),
+    reducedBytes: integer('reduced_bytes'),
+    reducedWidth: integer('reduced_width'),
+    reducedHeight: integer('reduced_height'),
+    reducedSha256: text('reduced_sha256'),
     expiresAt: date('expires_at').notNull(),
   },
   (t) => [
@@ -669,6 +676,14 @@ export const images = pgTable(
     check(
       'media_integrity',
       sql`sha256 ~ '^[a-f0-9]{64}$' and ((status='ready' and payload is not null and octet_length(payload)=bytes and encode(sha256(payload),'hex')=sha256) or (status in ('reserved','deleted') and payload is null))`,
+    ),
+    check(
+      'media_original',
+      sql`num_nonnulls(original_width,original_height) in (0,2) and (original_width is null or (original_width>=width and original_height>=height))`,
+    ),
+    check(
+      'media_reduced',
+      sql`num_nonnulls(reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256)=0 or (num_nonnulls(reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256)=5 and status='ready' and reduced_bytes>0 and reduced_bytes<bytes and octet_length(reduced_payload)=reduced_bytes and reduced_width between 1 and width and reduced_height between 1 and height and encode(sha256(reduced_payload),'hex')=reduced_sha256)`,
     ),
   ],
 );

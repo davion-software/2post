@@ -22,5 +22,6 @@ Las decisiones registran el motivo de una alternativa que afecta a futuros cambi
 - [0018. Origen público y despliegue en Unkey](0018-produccion-unkey.md) (sustituido)
 - [0019. Piloto en AWS y PostgreSQL privado](0019-piloto-aws.md)
 - [0020. Despliegue manual en Railway y conservación por plazos](0020-railway-y-conservacion.md)
+- [0021. Reducción automática de imágenes que no caben](0021-reduccion-automatica-de-imagenes.md)
 
 Añade decisiones con numeración consecutiva. Explica el contexto, la decisión y la consecuencia que un lector no pueda deducir del código.

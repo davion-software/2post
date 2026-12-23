@@ -365,10 +365,10 @@ async function verificationOptions(
 async function reviewImages(tx: Tx, row: Request) {
   const result: Record<string, string> = {};
   for (const { image } of storedIntent.parse(row.intent).targets) {
-    if (!image || result[image.mediaId]) continue;
+    if (!image || result[image.sha256]) continue;
     const data =
       (await privateImage(tx, row, image)) ?? fail('media_not_found');
-    result[image.mediaId] =
+    result[image.sha256] =
       'data:' + image.mimeType + ';base64,' + data.toString('base64');
   }
   return result;

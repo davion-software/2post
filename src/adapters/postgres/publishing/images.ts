@@ -1,4 +1,4 @@
-import { and, eq, sql, inArray, ne, getTableColumns } from 'drizzle-orm';
+import { and, eq, or, sql, inArray, ne, getTableColumns } from 'drizzle-orm';
 import {
   images,
   imageUses,
@@ -9,6 +9,7 @@ import {
   fail,
   type Draft,
   type ImageInfo,
+  type StoredImage,
   type MediaRef,
 } from '../../../modules/publishing/publishing.contracts.js';
 import type { Snapshot } from '../../../modules/publishing/domain/plan.js';
@@ -25,8 +26,24 @@ import {
 } from './session.js';
 
 const day = 86400000;
-const { payload: _payload, ...metadata } = getTableColumns(images);
-type Asset = Omit<typeof images.$inferSelect, 'payload'>;
+const {
+  payload: _payload,
+  reducedPayload: _reducedPayload,
+  ...metadata
+} = getTableColumns(images);
+export const imageMetadata = metadata;
+type Asset = Omit<typeof images.$inferSelect, 'payload' | 'reducedPayload'>;
+// Borra los bytes y lo que describe la copia. Conserva la fila para el historial.
+export const erased = {
+  status: 'deleted',
+  payload: null,
+  altText: null,
+  reducedPayload: null,
+  reducedBytes: null,
+  reducedWidth: null,
+  reducedHeight: null,
+  reducedSha256: null,
+};
 const scoped = (b: Scope) =>
   and(
     eq(images.workspaceId, b.workspaceId),
@@ -90,13 +107,15 @@ export async function reserveImage(
   b: Scope,
   prepared: PreparedImage,
 ) {
-  const { payload: _bytes, ...info } = prepared;
+  const { payload: _bytes, reduced: _reduced, original, ...info } = prepared;
   await space(s.tx, b, info.bytes);
   const [row] = await s.tx
     .insert(images)
     .values({
       ...b,
       ...info,
+      originalWidth: original?.width,
+      originalHeight: original?.height,
       status: 'reserved',
       expiresAt: new Date(+s.now + day),
     })
@@ -107,13 +126,18 @@ export async function finishImage(
   s: Session,
   b: Scope,
   id: string,
-  prepared: PreparedImage,
+  { payload, reduced }: PreparedImage,
 ) {
   const [row] = await s.tx
     .update(images)
     .set({
       ...change(s.now),
-      payload: prepared.payload,
+      payload,
+      reducedPayload: reduced?.payload,
+      reducedBytes: reduced?.bytes,
+      reducedWidth: reduced?.width,
+      reducedHeight: reduced?.height,
+      reducedSha256: reduced?.sha256,
       status: 'ready',
       expiresAt: new Date(+s.now + 7 * day),
     })
@@ -158,12 +182,24 @@ async function retention(tx: Tx, row: Asset, now: Date) {
   if (last > +now && !r.active) reasons.push('history');
   return { expiresAt, retentionReasons: reasons };
 }
+function reducedCopy(row: Asset): StoredImage['reduced'] {
+  const { reducedBytes: bytes, reducedSha256: sha256 } = row;
+  const { reducedWidth: width, reducedHeight: height } = row;
+  if (!bytes || !width || !height || !sha256) return undefined;
+  return { bytes, width, height, sha256 };
+}
 async function describe(tx: Tx, row: Asset, now: Date) {
   const {
     id,
     createdAt: _created,
     updatedAt: _updated,
     altText,
+    originalWidth,
+    originalHeight,
+    reducedBytes: _bytes,
+    reducedWidth: _width,
+    reducedHeight: _height,
+    reducedSha256: _sha256,
     ...data
   } = row;
   return {
@@ -173,6 +209,11 @@ async function describe(tx: Tx, row: Asset, now: Date) {
     type: 'image',
     saved: false,
     metadataStripped: true,
+    resizedFrom:
+      originalWidth && originalHeight
+        ? { width: originalWidth, height: originalHeight }
+        : undefined,
+    reduced: reducedCopy(row),
     ...(await retention(tx, row, now)),
   };
 }
@@ -195,7 +236,7 @@ export async function getImage(s: Session, id: string) {
 }
 export async function lookupImages(s: Session, b: Scope, refs: MediaRef[]) {
   const ids = [...new Set(refs.map((r) => r.mediaId))];
-  const result = new Map<string, ImageInfo>();
+  const result = new Map<string, StoredImage>();
   if (!ids.length) return result;
   const rows = await s.tx
     .select(metadata)
@@ -216,6 +257,7 @@ export async function lookupImages(s: Session, b: Scope, refs: MediaRef[]) {
       bytes,
       width,
       height,
+      reduced: reducedCopy(row),
     });
   }
   return result;
@@ -282,17 +324,24 @@ export async function bindSnapshots(
 }
 export async function privateImage(tx: Tx, b: Scope, info: ImageInfo) {
   const [asset] = await tx
-    .select({ payload: images.payload })
+    .select({
+      payload: images.payload,
+      sha256: images.sha256,
+      reducedPayload: images.reducedPayload,
+    })
     .from(images)
     .where(
       and(
         scoped(b),
         eq(images.id, info.mediaId),
         eq(images.status, 'ready'),
-        eq(images.sha256, info.sha256),
+        or(
+          eq(images.sha256, info.sha256),
+          eq(images.reducedSha256, info.sha256),
+        ),
       ),
     );
-  return asset?.payload;
+  return asset?.sha256 === info.sha256 ? asset.payload : asset?.reducedPayload;
 }
 async function discardReservation(tx: Tx, id: string) {
   const now = await clock(tx);
@@ -336,7 +385,7 @@ export async function collectImages(
     }
     await tx
       .update(images)
-      .set({ ...change(now), status: 'deleted', payload: null, altText: null })
+      .set({ ...change(now), ...erased })
       .where(eq(images.id, row.id));
     await move(tx, row, 0, -row.bytes, now);
   }

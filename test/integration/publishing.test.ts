@@ -1,6 +1,6 @@
 import { Client as PgClient } from 'pg';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   Client,
@@ -15,7 +15,7 @@ import {
   createApiApplication,
   loadConfig,
 } from '../helpers/compiled.js';
-import { sourcePhoto } from '../helpers/photo.js';
+import { noisyPhoto, sourcePhoto } from '../helpers/photo.js';
 import { passkey } from '../helpers/passkey.js';
 import { pilot } from '../helpers/pilot.js';
 
@@ -364,6 +364,13 @@ it('migra invitaciones de P1 una vez y respeta revocaciones y políticas editada
   expect(events.rows).toEqual([{ brand_id: existing.brandId }]);
 });
 
+function sha256(dataUrl: string) {
+  const [type, data] = dataUrl.split(';base64,');
+  expect(type).toBe('data:image/jpeg');
+  return createHash('sha256')
+    .update(Buffer.from(data!, 'base64'))
+    .digest('hex');
+}
 async function proof(
   user: ReturnType<typeof passkey>,
   approvalId: string,
@@ -391,7 +398,8 @@ async function proof(
     targets: [{ autonomy: 'direct' }, { autonomy: 'approval_required' }],
   });
   if (mediaId) {
-    expect(view.json().images[mediaId]).toMatch(/^data:image\/jpeg;base64,/);
+    for (const { image } of view.json().targets)
+      expect(sha256(view.json().images[image.sha256])).toBe(image.sha256);
     expect(view.json().targets[1].content.media).toEqual([
       { mediaId, altText: 'Tierra' },
     ]);
@@ -945,12 +953,12 @@ it('reproduce durante la actualización una respuesta de P2 sin añadir campos d
     receipts: 1,
   });
 });
-async function uploadPhoto(key: string, brandId: string) {
+async function uploadPhoto(key: string, brandId: string, payload?: Buffer) {
   const r = await local.app.inject({
     method: 'POST',
     url: '/v1/media?brandId=' + brandId,
     headers: { authorization: 'Bearer ' + key, 'content-type': 'image/jpeg' },
-    payload: await sourcePhoto(),
+    payload: payload ?? (await sourcePhoto()),
   });
   expect(r.statusCode, r.body).toBe(201);
   return r.json<{ mediaId: string }>().mediaId;
@@ -1077,6 +1085,61 @@ it('el worker entrega los mismos bytes y el mismo alt en las tres cuentas simula
     status: 'published',
     publications: Array.from({ length: 3 }, () => ({ status: 'published' })),
   });
+});
+
+it('la persona aprueba y el worker envía la foto completa a X y la reducida a Bluesky', async () => {
+  const { key, owner, brandId, body, x, blue } = await policyFixture();
+  const user = await enrollment(brandId);
+  const photo = await noisyPhoto(2100, 1500);
+  const mediaId = await uploadPhoto(key, brandId, photo);
+  const asset = (await rest(key, 'media/' + mediaId)).json();
+  expect(asset.bytes).toBeGreaterThan(2000000);
+  expect(asset).not.toHaveProperty('resizedFrom');
+  const payload = {
+    ...body,
+    content: { ...body.content, media: [{ mediaId, altText: 'Tierra' }] },
+    targets: [{ accountId: x }, { accountId: blue }],
+  };
+  const report = (await rest(key, 'publish/validate', payload)).json();
+  expect(report).toMatchObject({
+    decision: 'approval_required',
+    targets: [
+      { image: { mediaId, sha256: asset.sha256 }, warnings: [] },
+      {
+        image: { mediaId, ...asset.reduced },
+        errors: [],
+        warnings: [{ code: 'media_resized', limit: 2000000 }],
+      },
+    ],
+  });
+  const pending = await rest(key, 'publish', payload, randomUUID());
+  const { approvalId } = pending.json<{ approvalId: string }>();
+  const choice = await proof(user, approvalId, 'approved', mediaId);
+  expect((await human(approvalId, choice)).statusCode).toBe(200);
+  const { publications } = (await rest(key, 'approvals/' + approvalId)).json<{
+    publications: { id: string }[];
+  }>();
+  const gateway = new SimulatedGateway();
+  const create = vi.spyOn(gateway, 'create');
+  const worker = new Execution(local.database, gateway, {
+    grace: 900,
+    late: 60,
+    perMinute: 600,
+  });
+  for (const { id } of publications)
+    await worker.run({
+      id,
+      workspaceId: owner.workspaceId,
+      version: 1,
+      environment: 'test',
+    });
+  const sent = Object.fromEntries(
+    create.mock.calls.map(([{ network, image }]) => [
+      network,
+      createHash('sha256').update(image!.payload).digest('hex'),
+    ]),
+  );
+  expect(sent).toEqual({ x: asset.sha256, bluesky: asset.reduced.sha256 });
 });
 
 async function restrictToBlue(d: Awaited<ReturnType<typeof demo>>) {

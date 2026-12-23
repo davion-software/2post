@@ -1,3 +1,4 @@
+import { erased } from './images.js';
 import { readPage } from './pagination.js';
 import { lockSubscription } from '../capacity.js';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
@@ -328,7 +329,7 @@ async function finish(tx: Tx, t: Transfer, now: Date) {
   await adjustStorage(tx, t, true);
   await tx
     .update(images)
-    .set({ ...change(now), payload: null, altText: null, status: 'deleted' })
+    .set({ ...change(now), ...erased })
     .where(and(eq(images.brandId, t.brandId), eq(images.status, 'ready')));
   await tx
     .update(brands)

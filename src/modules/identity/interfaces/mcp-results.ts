@@ -73,6 +73,7 @@ type Target = {
   status?: string;
   autonomy?: string;
   externalUrl?: string;
+  warnings?: { code?: string }[];
   snapshot?: Target;
 };
 function describeTarget(row: Target) {
@@ -88,6 +89,9 @@ function describeTarget(row: Target) {
         t.accountId ?? t.publicationId,
         row.status ?? t.autonomy,
         ...at,
+        t.warnings?.some((w) => w.code === 'media_resized')
+          ? 'imagen reducida'
+          : undefined,
         link,
       ].filter(Boolean),
     ),

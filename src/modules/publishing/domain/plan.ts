@@ -4,7 +4,7 @@ import {
   levels,
   requireScope,
   type storedSnapshot,
-  type ImageInfo,
+  type StoredImage,
   type Draft,
   type Level,
   type Plan,
@@ -136,7 +136,7 @@ export function preview(
   accounts: Destination[],
   auth: Authorization,
   now: Date,
-  images: ReadonlyMap<string, ImageInfo> = new Map(),
+  images: ReadonlyMap<string, StoredImage> = new Map(),
 ) {
   checkSchedule(op, plan);
   const seen = new Set<string>();
@@ -173,7 +173,6 @@ export function preview(
       ...resolved,
       ...validation,
       requiresApproval: authority.autonomy === 'approval_required',
-      warnings: [],
     };
   });
   const decision = targets.some(

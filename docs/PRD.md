@@ -295,7 +295,7 @@ Omitir `text` o `media` hereda ese campo. `text: ""` quita el texto. `media: []`
 |---|---|
 | `draft_only` | Preparar y validar borradores. Publicar, programar o solicitar aprobación devuelve `403 draft_only`. |
 | `approval_required` | Solicitar una decisión humana sobre el contenido final, destinos y hora. |
-| `direct` | Aceptar la operación si supera las validaciones de cuenta, formato, red y consumo. Las variantes generadas por 2post requieren revisión humana (MED-09). |
+| `direct` | Aceptar la operación si supera las validaciones de cuenta, formato, red y consumo. Las variantes explícitas requieren revisión humana (MED-09). Una reducción automática (MED-02) solo añade un aviso. |
 
 - AC1: Resolver primero la excepción específica del agente y cuenta, después el valor del agente y marca. En ausencia de ambos, aplicar `draft_only`. La configuración puede ser más permisiva para una cuenta que para el resto de la marca. El límite de la delegación y los permisos de acción siempre prevalecen. El agente no puede elevar su propio nivel.
 - AC2: En un lote, un destino denegado impide toda la operación. Si alguno requiere aprobación, se revisa el lote completo. La respuesta de validación identifica cada cuenta y su modalidad efectiva. El cliente decide si crea operaciones independientes.
@@ -390,7 +390,7 @@ Omitir `text` o `media` hereda ese campo. `text: ""` quita el texto. `media: []`
 - AC3: El tipo se detecta por contenido (magic bytes) y la imagen debe decodificarse; extensión o `Content-Type` falsos producen `422 media_invalid`.
 - AC4: Se registran `sha256`, dimensiones, tamaño y tipo.
 
-**MED-02 [P]** Al cargar una imagen solo se aplica MED-08. Si resulta incompatible con un destino, la validación indica la restricción y el valor observado para esa cuenta. El usuario puede adjuntar otra imagen o preparar una variante con MED-09 en el MVP completo. El envío nunca recorta, convierte ni redimensiona por su cuenta.
+**MED-02 [P]** Al cargar una imagen se aplica MED-08. Si no cabe en el producto o en una red, se [reducen sus dimensiones](adr/0021-reduccion-automatica-de-imagenes.md) sin recortar ni cambiar el formato, y la respuesta o la validación lo indican. Si sigue siendo incompatible con un destino, la validación indica la restricción y el valor observado para esa cuenta. El usuario puede adjuntar otra imagen o preparar una variante con MED-09 en el MVP completo. El envío usa los bytes preparados y nunca los modifica.
 
 **MED-03 [P]** Un `mediaId` solo es utilizable en su marca, workspace y entorno. Referenciar uno ajeno o inexistente da `422 media_not_found`.
 
@@ -410,12 +410,12 @@ Omitir `text` o `media` hereda ese campo. `text: ""` quita el texto. `media: []`
 **MED-08 [P]** Sanitización de metadatos por defecto (D-19). Al preparar una imagen, 2post la decodifica y la vuelve a codificar para eliminar EXIF, GPS, XMP, IPTC, comentarios y demás metadatos innecesarios para publicar.
 - AC1: Antes de eliminar EXIF se aplica su orientación a los píxeles, de modo que la imagen se vea igual que el original.
 - AC2: Se conserva el perfil de color ICC cuando existe, o se convierte a sRGB de forma explícita; nunca se descarta sin compensarlo.
-- AC3: Se conservan formato (JPEG, PNG o WebP) y dimensiones. El TRD fija la calidad de recodificación lossy.
+- AC3: Se conservan el formato (JPEG, PNG o WebP) y las dimensiones, salvo la reducción de MED-02. El TRD fija la calidad de recodificación lossy.
 - AC4: El procesamiento ocurre una sola vez, al crear el `mediaId`. El resultado es inmutable y se reutiliza en los destinos que lo seleccionen. MED-09 genera un recurso independiente.
 - AC5: Los bytes originales no se conservan tras procesar. `sha256` describe la imagen preparada y `Media` expone `metadataStripped: true`.
 - AC6: Un test con una foto que contiene GPS, orientación rotada y perfil ICC verifica que la salida no tiene GPS ni EXIF, se ve con la orientación correcta y conserva el color.
 
-**MED-09 [M]** Conversión de formato o reducción proporcional de dimensiones con vista previa y aprobación humana explícita.
+**MED-09 [M]** Conversión de formato o reducción proporcional elegida por el autor, con vista previa y aprobación humana explícita. La reducción automática de MED-02 queda fuera de este requisito.
 - AC1: Validar solo informa de incompatibilidades. Preparar una variante es una operación explícita que crea un nuevo `mediaId` en la misma marca y entorno. Conserva la imagen de partida y el encuadre. La variante respeta los límites de MED-01 y conserva la orientación, el color y la eliminación de metadatos de MED-08.
 - AC2: El autor elige la variante para los destinos que la necesitan. Se valida el resultado exacto en cada cuenta antes de solicitar aprobación. La vista previa muestra origen y resultado, formato, dimensiones, peso y cuentas afectadas.
 - AC3: Usar la variante exige APR-01 y APR-02 incluso con `direct`. La persona acepta expresamente los cambios que ve en la vista previa al aprobar el lote inmediato o programado. `draft_only` permite preparar variantes con permiso de escritura y sigue impidiendo solicitar el envío. La aprobación queda vinculada a los bytes revisados y nunca se hereda al reutilizar el archivo en otro envío.
