@@ -32,6 +32,24 @@ it('does not serialize raw exceptions into application logs', () => {
     requestId: 'request-2',
     client,
   });
+  const driver = Object.assign(new Error('provider-token-secret'), {
+    code: '42501',
+    detail: 'provider-token-secret',
+  });
+  logger.failure(
+    'Request failure',
+    new Error('password-secret', { cause: driver }),
+    'request-3',
+  );
+  expect(JSON.parse(output.trim().split('\n').at(-1)!)).toMatchObject({
+    msg: 'Request failure',
+    requestId: 'request-3',
+    error: { type: 'Error', cause: { type: 'Error', code: '42501' } },
+  });
+  logger.failure(
+    'Request failure',
+    Object.assign(new Error('x'), { code: '2p_test_provider-token-secret' }),
+  );
   expect(output).not.toContain('password-secret');
   expect(output).not.toContain('provider-token-secret');
   expect(output).toContain('request-1');

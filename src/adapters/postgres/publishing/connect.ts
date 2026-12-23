@@ -281,6 +281,7 @@ export class ConnectionFlow extends Consent {
     private database: DatabaseService,
     private client: BlueskyClient | null,
     private secret: string,
+    private reportError: (error: unknown) => void,
   ) {
     super();
   }
@@ -370,7 +371,8 @@ export class ConnectionFlow extends Consent {
           );
       });
       return redirect;
-    } catch {
+    } catch (error) {
+      this.reportError(error);
       await this.fail(row.id, 'authorization_failed');
       return fail('authorization_failed', 409);
     }
@@ -465,6 +467,7 @@ export class ConnectionFlow extends Consent {
       return { status: 'completed' };
     } catch (err) {
       const error = connectionError(err);
+      if (error === 'oauth_failed') this.reportError(err);
       await this.fail(row.id, error);
       return { status: 'failed', error };
     }

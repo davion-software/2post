@@ -21,7 +21,7 @@ import { handleContextMcp } from './context.mcp.js';
 import { contextSchema, accountFilters } from './context.schemas.js';
 import { command } from './commands.js';
 
-function reject(reply: FastifyReply, cause: unknown) {
+function reject(reply: FastifyReply, cause: unknown, logger: ContextLog) {
   const error =
     cause instanceof AccessError || cause instanceof PublishingError
       ? cause
@@ -29,6 +29,7 @@ function reject(reply: FastifyReply, cause: unknown) {
         ? new AccessError(422, 'invalid_request')
         : new AccessError(503, 'service_unavailable');
   const { status } = error;
+  if (status === 503) logger.failure(reply.request.id, cause);
   if (status === 429) rateHeaders(reply, error);
   if (status === 401) reply.header('www-authenticate', 'Bearer');
   return reply.status(status).send(failure(error, reply.request.id));
@@ -66,16 +67,17 @@ function protocolHeaders(request: FastifyRequest) {
   return headers;
 }
 
-export abstract class McpLog {
+export abstract class ContextLog {
   abstract mcp(
     requestId: string,
     client: NonNullable<RequestContext['client']>,
   ): void;
+  abstract failure(requestId: string, cause: unknown): void;
 }
 @Controller()
 export class ContextController {
   constructor(
-    private readonly logger: McpLog,
+    private readonly logger: ContextLog,
     private readonly access: AccessService,
     private readonly publishing: Publishing,
   ) {}
@@ -96,7 +98,7 @@ export class ContextController {
       setVersion(reply, data);
       return reply.status(status).send(data);
     } catch (error) {
-      return reject(reply, error);
+      return reject(reply, error, this.logger);
     }
   }
 
@@ -114,7 +116,14 @@ export class ContextController {
         view,
         protocolHeaders(request),
         request.body,
-        this.publishing,
+        {
+          execute: (context, cmd) =>
+            this.publishing.execute(context, cmd).catch((error: unknown) => {
+              if (failure(error, request.id).error.type === 'internal_error')
+                this.logger.failure(request.id, error);
+              throw error;
+            }),
+        },
         ctx,
       );
       return reply
@@ -122,7 +131,7 @@ export class ContextController {
         .headers(response.headers)
         .send(response.body);
     } catch (error) {
-      return reject(reply, error);
+      return reject(reply, error, this.logger);
     }
   }
 
@@ -165,7 +174,7 @@ export class ContextController {
       if (resource === 'brands') setVersion(reply, result);
       return reply.status(req.method === 'POST' ? 201 : 200).send(result);
     } catch (error) {
-      return reject(reply, error);
+      return reject(reply, error, this.logger);
     }
   }
 

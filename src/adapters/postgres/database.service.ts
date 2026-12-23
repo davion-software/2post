@@ -24,7 +24,9 @@ export class DatabaseService implements DatabaseProbe, OnApplicationShutdown {
       idleTimeoutMillis: 30000,
       application_name: '2post',
     });
-    this.pool.on('error', () => logger.error('PostgreSQL idle client error'));
+    this.pool.on('error', (error) =>
+      logger.failure('PostgreSQL idle client error', error),
+    );
     this.db = drizzle(this.pool, { schema: { users, workspaces } });
   }
 

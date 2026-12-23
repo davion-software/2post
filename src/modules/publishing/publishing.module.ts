@@ -11,6 +11,7 @@ import { PostgresPublishing } from '../../adapters/postgres/publishing/service.j
 import { Module, type DynamicModule } from '@nestjs/common';
 import { DatabaseModule } from '../../adapters/postgres/database.module.js';
 import { DatabaseService } from '../../adapters/postgres/database.service.js';
+import { AppLogger } from '../../observability/app-logger.js';
 
 @Module({})
 export class PublishingModule {
@@ -23,9 +24,15 @@ export class PublishingModule {
       providers: [
         {
           provide: Consent,
-          inject: [DatabaseService, BlueskyClient],
-          useFactory: (db: DatabaseService, client: BlueskyClient | null) =>
-            new ConnectionFlow(db, client, pepper),
+          inject: [DatabaseService, BlueskyClient, AppLogger],
+          useFactory: (
+            db: DatabaseService,
+            client: BlueskyClient | null,
+            logger: AppLogger,
+          ) =>
+            new ConnectionFlow(db, client, pepper, (error) =>
+              logger.failure('Account connection failure', error),
+            ),
         },
         {
           provide: HumanReview,

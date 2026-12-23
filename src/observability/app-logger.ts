@@ -1,6 +1,20 @@
 import type { LoggerService } from '@nestjs/common';
 import pino, { type DestinationStream, type Logger } from 'pino';
 import type { AppConfig } from '../config/environment.js';
+import { describeError } from './describe-error.js';
+
+type Failure =
+  | 'Request failure'
+  | 'Account connection failure'
+  | 'Reliability report failure'
+  | 'Publication worker failure'
+  | 'Credential restore failure'
+  | 'Credential refresh failure'
+  | 'Media cleanup failure'
+  | 'Retention failure'
+  | 'Webhook worker failure'
+  | 'Worker database probe failure'
+  | 'PostgreSQL idle client error';
 
 export class AppLogger implements LoggerService {
   private readonly logger: Logger;
@@ -44,9 +58,21 @@ export class AppLogger implements LoggerService {
     );
   }
 
-  error(_message: unknown, ..._details: unknown[]): void {
-    // Excepciones de drivers/proveedores pueden incluir secretos o datos del usuario.
-    this.logger.error('Application error');
+  error(...details: unknown[]): void {
+    // Nest puede reenviar como texto el mensaje de una excepción ajena.
+    const error = details.find((detail) => detail instanceof Error);
+    this.logger.error(
+      error ? { error: describeError(error) } : {},
+      'Application error',
+    );
+  }
+
+  failure(message: Failure, error: unknown, requestId?: string): void {
+    this.logger.error({ requestId, error: describeError(error) }, message);
+  }
+
+  retention(deleted: Record<string, number>): void {
+    this.logger.info({ deleted }, 'Retention');
   }
 
   debug(message: unknown, context?: string): void {

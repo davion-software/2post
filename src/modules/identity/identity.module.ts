@@ -8,7 +8,10 @@ import {
   KeyMaterial,
 } from './application/access.js';
 import { AppLogger } from '../../observability/app-logger.js';
-import { ContextController, McpLog } from './interfaces/context.controller.js';
+import {
+  ContextController,
+  ContextLog,
+} from './interfaces/context.controller.js';
 
 @Module({})
 export class IdentityModule {
@@ -19,10 +22,12 @@ export class IdentityModule {
       controllers: [ContextController],
       providers: [
         {
-          provide: McpLog,
+          provide: ContextLog,
           inject: [AppLogger],
-          useFactory: (logger: AppLogger): McpLog => ({
+          useFactory: (logger: AppLogger): ContextLog => ({
             mcp: logger.mcp.bind(logger),
+            failure: (requestId, cause) =>
+              logger.failure('Request failure', cause, requestId),
           }),
         },
         {
