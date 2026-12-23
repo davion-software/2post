@@ -481,6 +481,7 @@ export const executionEvents = pgTable(
       .on(t.environment, t.createdAt)
       .where(sql`event_type='publication.missed'`),
     index('execution_history').on(t.publicationId, t.createdAt),
+    index('execution_retention').on(t.createdAt),
     check(
       'event_channel',
       sql`channel in ('system','mcp','rest') and (channel='system')=(api_key_id is null)`,
@@ -732,6 +733,7 @@ export const publicEvents = pgTable(
     ...scoped('public_event', t),
     unique().on(t.brandId, t.resourceId, t.resourceVersion, t.type),
     index('event_feed').on(t.workspaceId, t.environment, t.position),
+    index('event_retention').on(t.createdAt),
     check('event_version', sql`resource_version>0 and version=1`),
   ],
 );
@@ -796,6 +798,9 @@ export const webhookDeliveries = pgTable(
       .on(t.nextAt)
       .where(sql`status in ('pending','delivering','retry')`),
     index('hook_history').on(t.endpointId, t.createdAt, t.id),
+    index('delivery_retention')
+      .on(t.createdAt)
+      .where(sql`status in ('delivered','dead','cancelled')`),
     index('delivery_cursor').on(
       t.endpointId,
       sql`date_trunc('milliseconds', ${t.createdAt} at time zone 'UTC')`,

@@ -2,6 +2,8 @@ import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import { TokenStore } from '../adapters/postgres/publishing/tokens.js';
 import { reliability } from '../adapters/postgres/reliability.js';
+import { purgeExpired } from '../adapters/postgres/retention.js';
+import { LoopWatch } from './loop-watch.js';
 import { WebhookWorker } from '../adapters/postgres/publishing/webhook-worker.js';
 import { collectImages } from '../adapters/postgres/publishing/images.js';
 import { clock } from '../adapters/postgres/access/directory.js';
@@ -33,6 +35,24 @@ export class WorkerService implements OnModuleDestroy {
       );
     this.lastCleanup = Date.now();
   }
+  private readonly closing = new AbortController();
+  private nextPurge = 0;
+  private purgeRun?: Promise<void>;
+  private purge() {
+    if (this.purgeRun || Date.now() < this.nextPurge) return;
+    this.nextPurge = Date.now() + 3600000;
+    this.purgeRun = purgeExpired(
+      this.database,
+      (error) => this.logger.failure('Retention failure', error),
+      this.closing.signal,
+    )
+      .then((deleted) => {
+        if (Object.keys(deleted).length) this.logger.retention(deleted);
+      })
+      .finally(() => {
+        this.purgeRun = undefined;
+      });
+  }
   private nextReport = 0;
   private reportRun?: Promise<void>;
   private observe() {
@@ -46,12 +66,15 @@ export class WorkerService implements OnModuleDestroy {
       }),
     )
       .then(() => undefined)
-      .catch(() => this.logger.error('Reliability report failure'))
+      .catch((error: unknown) =>
+        this.logger.failure('Reliability report failure', error),
+      )
       .finally(() => {
         this.reportRun = undefined;
       });
   }
-  private webhookRun?: Promise<void>;
+  private readonly webhookRuns = new Set<Promise<void>>();
+  private readonly watch = new LoopWatch();
   private health?: Server;
   private heartbeat?: NodeJS.Timeout;
   private timer?: NodeJS.Timeout;
@@ -72,10 +95,11 @@ export class WorkerService implements OnModuleDestroy {
       migrate: settings.NODE_ENV !== 'production',
       createSchema: settings.NODE_ENV !== 'production',
     }));
-    const reportError = () => this.logger.error('Publication worker failure');
+    const reportError = (error: unknown) =>
+      this.logger.failure('Publication worker failure', error);
     if (this.client)
       await new TokenStore(this.database, this.client).restorePermissions(
-        reportError,
+        (error) => this.logger.failure('Credential restore failure', error),
       );
     boss.on('error', reportError);
     await boss.start();
@@ -87,7 +111,8 @@ export class WorkerService implements OnModuleDestroy {
         grace: settings.SCHEDULE_GRACE_SECONDS,
         late: settings.SCHEDULE_LATE_SECONDS,
         perMinute: settings.PROVIDER_CREATES_PER_MINUTE,
-        reportError,
+        reportError: (error) =>
+          this.logger.failure('Credential refresh failure', error),
       },
       this.client,
     );
@@ -138,20 +163,18 @@ export class WorkerService implements OnModuleDestroy {
       : null;
     const tick = () => {
       this.observe();
-      if (hooks && !this.webhookRun)
-        this.webhookRun = hooks
-          .tick()
-          .catch(() => {
-            this.logger.error('Webhook worker failure');
-          })
-          .finally(() => {
-            this.webhookRun = undefined;
-          });
+      this.purge();
+      if (hooks) this.deliver(hooks);
       if (!this.running)
-        this.running = Promise.all([
-          ...schedulers.map((s) => s.tick().catch(reportError)),
-          this.cleanMedia().catch(reportError),
-        ])
+        this.running = this.watch
+          .track(
+            Promise.all([
+              ...schedulers.map((s) => s.tick().catch(reportError)),
+              this.cleanMedia().catch((error: unknown) =>
+                this.logger.failure('Media cleanup failure', error),
+              ),
+            ]),
+          )
           .then(() => undefined)
           .finally(() => {
             this.running = undefined;
@@ -159,29 +182,46 @@ export class WorkerService implements OnModuleDestroy {
     };
     if (settings.PUBLIC_ORIGIN) {
       const health = (this.health = createServer((req, res) => {
-        res.writeHead(
-          req.method === 'GET' && req.url === '/health/live' ? 200 : 404,
-          { 'cache-control': 'no-store' },
-        );
+        const known = req.method === 'GET' && req.url === '/health/live';
+        const status = this.watch.stalled ? 503 : 200;
+        res.writeHead(known ? status : 404, { 'cache-control': 'no-store' });
         res.end();
       }));
       health.listen(settings.PORT, settings.HOST);
       await once(health, 'listening');
     }
     this.heartbeat = setInterval(() => {
-      void this.database.ping().catch(reportError);
+      void this.database
+        .ping()
+        .catch((error: unknown) =>
+          this.logger.failure('Worker database probe failure', error),
+        );
     }, settings.WORKER_HEALTH_INTERVAL_MS);
     this.timer = setInterval(tick, settings.WORKER_INTERVAL_MS);
     tick();
     this.logger.log('Worker started', 'Worker');
   }
+  private deliver(hooks: WebhookWorker) {
+    const run = this.watch
+      .track(hooks.tick())
+      .catch((error: unknown) =>
+        this.logger.failure('Webhook worker failure', error),
+      )
+      .finally(() => this.webhookRuns.delete(run));
+    this.webhookRuns.add(run);
+  }
   async onModuleDestroy() {
     this.health?.close();
     clearInterval(this.heartbeat);
     clearInterval(this.timer);
+    this.closing.abort();
+    // El planificador usa la cola. El resto puede cerrar a la vez dentro del plazo del alojamiento.
     await this.running;
-    await this.webhookRun;
-    await this.reportRun;
-    await this.boss?.stop({ graceful: true, timeout: 35000 });
+    await Promise.all([
+      ...this.webhookRuns,
+      this.reportRun,
+      this.purgeRun,
+      this.boss?.stop({ graceful: true, timeout: 35000 }),
+    ]);
   }
 }

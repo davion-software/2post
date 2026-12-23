@@ -74,6 +74,12 @@ export const { webhookTransport } = requireCompiled(
 export const { operateTransfer } = requireCompiled(
   '../../dist/adapters/postgres/publishing/transfer.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/transfer.js');
+export const { purgeExpired } = requireCompiled(
+  '../../dist/adapters/postgres/retention.js',
+) as typeof import('../../dist/adapters/postgres/retention.js');
+export const { LoopWatch } = requireCompiled(
+  '../../dist/worker/loop-watch.js',
+) as typeof import('../../dist/worker/loop-watch.js');
 export const { RequestNotSent, pinnedFetch } = requireCompiled(
   '../../dist/adapters/social-sdk/transport.js',
 ) as typeof import('../../dist/adapters/social-sdk/transport.js');
