@@ -17,6 +17,8 @@ RUN pnpm install --prod --frozen-lockfile
 FROM node:24.24.0-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
+# Devuelve al sistema la memoria de cada imagen al terminar. Por defecto, glibc la retiene.
+ENV MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=131072
 COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY db/migrations/ db/migrations/

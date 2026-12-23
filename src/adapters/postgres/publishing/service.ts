@@ -3,6 +3,7 @@ import { feed } from './events.js';
 import { webhookTransport } from '../../webhook-transport.js';
 import { webhooks } from './webhooks.js';
 import { getImage, finishImage, reserveImage } from './images.js';
+import { ImageSlots } from '../../image-slots.js';
 import { decodeImage, prepareImage } from '../../prepare-image.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -183,6 +184,9 @@ async function lockIntent(
 }
 export class PostgresPublishing extends Publishing {
   private readonly keys: KeyMaterial;
+  // Cada carga retiene varias copias del archivo. La cola es corta porque Fastify corta a los 30 s
+  // una petición cuyo cuerpo sigue sin leer.
+  private readonly uploads = new ImageSlots(3, 8);
   constructor(
     private readonly database: DatabaseService,
     private readonly secret: string,
@@ -274,10 +278,12 @@ export class PostgresPublishing extends Publishing {
     );
     if (receiver) await webhookTransport.destination(receiver);
     if (command.op === 'upload_image')
-      return this.upload(
-        ctx,
-        'read' in command ? await command.read() : command,
-        initial,
+      return this.uploads.run(async () =>
+        this.upload(
+          ctx,
+          'read' in command ? await command.read() : command,
+          initial,
+        ),
       );
     const execute = async (tx: Tx) => {
       const endpoint: Endpoint = endpoints[command.op];

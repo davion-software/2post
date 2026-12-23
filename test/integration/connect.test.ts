@@ -883,6 +883,18 @@ it('rechaza MIME falso, corrupción, exceso, importación por URL y referencias 
   expect((await upload(key, brandId, Buffer.alloc(5242881))).statusCode).toBe(
     413,
   );
+  const huge = await sharp({
+    create: { width: 5001, height: 5000, channels: 3, background: '#000' },
+  })
+    .jpeg()
+    .toBuffer();
+  const refused = await upload(key, brandId, huge);
+  expect(refused.statusCode).toBe(413);
+  expect(refused.json().error).toMatchObject({
+    code: 'media_too_large',
+    retryable: false,
+    details: { pixels: 25005000, limit: 25000000 },
+  });
   const { mediaId } = await photo(key, brandId);
   expect((await rest(owner.live.secret, 'media/' + mediaId)).statusCode).toBe(
     404,

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { ImageSlots } from './image-slots.js';
 import {
   fail,
   type ImageInfo,
@@ -7,6 +8,17 @@ import {
 } from '../modules/publishing/publishing.contracts.js';
 
 const max = 5 * 1024 * 1024;
+// Convertir gasta entre 4 y 26 bytes por píxel según el formato. Estos topes dejan el pico en unos 250 MB.
+// 25 MP admite las fotos de 24 MP de los móviles recientes.
+const maxPixels = {
+  jpeg: 25_000_000,
+  png: 16_000_000,
+  webp: 12_500_000,
+  losslessWebp: 8_000_000,
+};
+// Optimizar la tabla reduce el archivo, pero guarda la imagen completa en memoria.
+const maxOptimisedPixels = 12_500_000;
+const converting = new ImageSlots(1, Infinity);
 export type PreparedImage = Omit<ImageInfo, 'mediaId'> & {
   payload: Buffer;
   altText?: string;
@@ -62,14 +74,21 @@ export async function prepareImage(
   if (format === 'png') checkPng(input);
   const mimeType = `image/${format}` as const;
   if (body.mimeType !== mimeType) fail('media_invalid');
-  const result = await sanitize(input, format).catch(() =>
-    fail('media_invalid'),
+  const lossless = format === 'webp' && losslessWebp(input);
+  const pixels = await countPixels(input, format);
+  const limit = maxPixels[lossless ? 'losslessWebp' : format];
+  if (pixels > limit) fail('media_too_large', 413, { pixels, limit });
+  const result = await converting.run(() =>
+    sanitize(input, format, pixels, lossless).catch(() =>
+      fail('media_invalid'),
+    ),
   );
   const {
     data: payload,
     info: { width, height },
   } = result;
-  if (payload.length > max) fail('media_too_large', 413);
+  if (payload.length > max)
+    fail('media_too_large', 413, { bytes: payload.length, limit: max });
   return {
     payload,
     width,
@@ -80,18 +99,34 @@ export async function prepareImage(
     sha256: createHash('sha256').update(payload).digest('hex'),
   };
 }
-async function sanitize(input: Buffer, format: string) {
-  const image = sharp(input, { limitInputPixels: 40000000, failOn: 'warning' });
+// Lee solo la cabecera. Rechaza una imagen excesiva antes de decodificarla.
+async function countPixels(input: Buffer, format: string) {
+  const meta = await sharp(input, { limitInputPixels: false })
+    .metadata()
+    .catch(() => fail('media_invalid'));
+  if (meta.format !== format) fail('media_invalid');
+  return meta.width * meta.height;
+}
+async function sanitize(
+  input: Buffer,
+  format: string,
+  pixels: number,
+  lossless: boolean,
+) {
+  const image = sharp(input, { limitInputPixels: pixels, failOn: 'warning' });
   const meta = await image.metadata();
   if (meta.format !== format || (meta.pages ?? 1) !== 1) throw Error();
   image.autoOrient().keepIccProfile().timeout({ seconds: 10 });
   if (format === 'jpeg')
-    image.jpeg({ quality: 92, chromaSubsampling: '4:4:4' });
+    image.jpeg({
+      quality: 92,
+      chromaSubsampling: '4:4:4',
+      optimiseCoding: pixels <= maxOptimisedPixels,
+    });
   if (format === 'png') {
     if (meta.depth === 'ushort') image.toColourspace('rgb16');
     image.png();
   }
-  if (format === 'webp')
-    image.webp({ quality: 92, lossless: losslessWebp(input) });
+  if (format === 'webp') image.webp({ quality: 92, lossless });
   return image.toBuffer({ resolveWithObject: true });
 }

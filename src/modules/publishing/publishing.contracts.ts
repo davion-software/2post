@@ -284,7 +284,7 @@ export const endpoints = {
       altText,
     }),
     description:
-      'Prepara una imagen privada de la marca. MCP admite hasta 2 MiB en base64. Repite idempotencyKey para recuperar la misma carga. Usa mediaId para adjuntarla.',
+      'Prepara una imagen privada de la marca. MCP admite hasta 2 MiB en base64. Admite JPEG de hasta 25 megapíxeles, PNG de 16 y WebP de 12,5, u 8 sin pérdida. Repite idempotencyKey para recuperar la misma carga. Usa mediaId para adjuntarla.',
   },
   get_media: {
     method: 'GET',

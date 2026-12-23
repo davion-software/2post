@@ -30,6 +30,8 @@ function reject(reply: FastifyReply, cause: unknown, logger: ContextLog) {
         : new AccessError(503, 'service_unavailable');
   const { status } = error;
   if (status === 503) logger.failure(reply.request.id, cause);
+  const retryAfter = error.details?.retryAfter;
+  if (typeof retryAfter === 'number') reply.header('retry-after', retryAfter);
   if (status === 429) rateHeaders(reply, error);
   if (status === 401) reply.header('www-authenticate', 'Bearer');
   return reply.status(status).send(failure(error, reply.request.id));
@@ -206,7 +208,6 @@ function rateHeaders(
   error: AccessError | PublishingError,
 ) {
   reply
-    .header('retry-after', String(error.details?.retryAfter))
     .header('ratelimit-limit', String(error.details?.limit))
     .header('ratelimit-remaining', '0');
 }
