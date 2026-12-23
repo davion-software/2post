@@ -10,6 +10,7 @@ type Process = {
   health: string;
   // Debe superar el cierre ordenado del proceso. Railway concede cero segundos por defecto.
   drainingSeconds: number;
+  memoryMiB: number;
 };
 
 export default defineRailway((context) => {
@@ -24,7 +25,7 @@ export default defineRailway((context) => {
   // Sin origen: `railway up` sube un commit elegido y ningún push despliega por su cuenta.
   function processService(
     name: 'api' | 'worker',
-    { health, drainingSeconds }: Process,
+    { health, drainingSeconds, memoryMiB }: Process,
   ) {
     return service(name, {
       build,
@@ -34,7 +35,7 @@ export default defineRailway((context) => {
       deploy: {
         drainingSeconds,
         restartPolicyType: 'ALWAYS',
-        limitOverride: { containers: { memoryBytes: 512 * 1024 * 1024 } },
+        limitOverride: { containers: { memoryBytes: memoryMiB * 1024 * 1024 } },
       },
       env: {
         NODE_ENV: 'production',
@@ -60,8 +61,17 @@ export default defineRailway((context) => {
         deploy: { restartPolicyType: 'NEVER' },
         env: { NODE_ENV: 'production', DATABASE_URL: preserve() },
       }),
-      processService('worker', { health: '/health/live', drainingSeconds: 60 }),
-      processService('api', { health: '/health/ready', drainingSeconds: 35 }),
+      processService('worker', {
+        health: '/health/live',
+        drainingSeconds: 60,
+        memoryMiB: 160,
+      }),
+      // Preparar las imágenes más costosas llega a 419 MB en Docker.
+      processService('api', {
+        health: '/health/ready',
+        drainingSeconds: 35,
+        memoryMiB: 512,
+      }),
     ],
   });
 });

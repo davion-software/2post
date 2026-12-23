@@ -37,9 +37,9 @@ it('declara PostgreSQL, el migrador y los dos procesos sin origen que despliegue
 
 it('concede el cierre ordenado y recupera los procesos', async () => {
   const resources = (await plan()).resources?.flat() ?? [];
-  for (const [name, healthcheckPath, seconds] of [
-    ['worker', '/health/live', 60],
-    ['api', '/health/ready', 35],
+  for (const [name, healthcheckPath, seconds, memoryMiB] of [
+    ['worker', '/health/live', 60, 160],
+    ['api', '/health/ready', 35, 512],
   ] as const)
     expect(resources.find((r) => r.name === name)).toMatchObject({
       deploy: {
@@ -47,7 +47,7 @@ it('concede el cierre ordenado y recupera los procesos', async () => {
         healthcheckPath,
         drainingSeconds: seconds,
         restartPolicyType: 'ALWAYS',
-        limitOverride: { containers: { memoryBytes: 536870912 } },
+        limitOverride: { containers: { memoryBytes: memoryMiB * 1024 * 1024 } },
       },
       variables: {
         TWOPOST_STAGE: { value: 'preview' },
