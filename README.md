@@ -22,9 +22,9 @@ La [migración 0014](db/migrations/0014_editorial_cursors.sql) añade cinco índ
 
 [P8](docs/references/P8.md) está en curso. El operador consulta la fiabilidad por entorno y red. El worker informa cada minuto y bloquea la creación social en un entorno en recuperación. Las pruebas de carga y restauración se ejecutan por separado con `pnpm verify:p8:load` y `pnpm verify:p8:restore`. El piloto sigue cerrado al público.
 
-## Pruebas con Railway Free
+## Ensayo en Railway
 
-[C2.2](docs/references/C2.2.md) prepara API, worker y PostgreSQL privado con datos sintéticos. El objetivo es gastar 0 USD dentro del crédito gratuito. El servicio puede detenerse si se agota. La [infraestructura como código](.railway/railway.ts) sigue sin aplicar. Para reproducir el ensayo en Docker con PostgreSQL 18.7 sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.
+[C2.3](docs/references/C2.3.md) explica cómo desplegar PostgreSQL privado, el migrador, el worker y la API en Railway Hobby con datos sintéticos. La [infraestructura como código](.railway/railway.ts) sigue sin aplicar. Para ensayarlo en Docker sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.
 
 ## Diseño de producción en AWS
 
@@ -93,7 +93,7 @@ pnpm dev
 
 La API escucha por defecto en `http://127.0.0.1:3000`:
 
-- `GET /health/live` confirma que el proceso responde.
+- `GET /health/live` confirma que el proceso responde. En el worker, además, que ningún trabajo del bucle lleva más de cinco minutos bloqueado.
 - `GET /health/ready` comprueba PostgreSQL y devuelve `503` si no está disponible. La versión del esquema se verifica por separado.
 
 Para usar otro checkout en paralelo, asigna valores distintos de `COMPOSE_PROJECT_NAME`, `POSTGRES_PORT` y `PORT`, y ajusta ambas URLs de PostgreSQL en su `.env`. Cada proyecto de Compose conserva su propio volumen.

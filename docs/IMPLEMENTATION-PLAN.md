@@ -243,7 +243,7 @@ Criterio de salida: E2E-01 a E2E-41 en alcance P, al menos una red completa en l
 
 ### Preparación de la apertura
 
-[C1](references/C1.md) incorpora el origen HTTPS, el cliente web de Bluesky, el dominio WebAuthn, los procesos de producción y su verificación local. [C2](references/C2.md) define el despliegue en AWS. [C2.1](references/C2.1.md) selecciona los servicios, estima el coste y comprueba roles contra PostgreSQL local. [C2.2](references/C2.2.md) prepara la infraestructura como código para Railway Free con PostgreSQL interno y pruebas sintéticas. Falta revisar el plan remoto y las cuotas antes de crear recursos. La configuración de producción supera el presupuesto actual de 5 USD mensuales. Siguen pendientes los adaptadores S3 y KMS, la restauración en AWS y las verificaciones externas de P8.
+[C1](references/C1.md) incorpora el origen HTTPS, el cliente web de Bluesky, el dominio WebAuthn, los procesos de producción y su verificación local. [C2](references/C2.md) define el despliegue en AWS. [C2.1](references/C2.1.md) selecciona los servicios, estima el coste y comprueba roles contra PostgreSQL local. [C2.3](references/C2.3.md) prepara el ensayo en Railway Hobby con PostgreSQL interno y pruebas sintéticas. Falta revisar el plan remoto antes de crear recursos. La configuración de producción supera el presupuesto actual de 5 USD mensuales. Siguen pendientes los adaptadores S3 y KMS, la restauración en AWS y las verificaciones externas de P8.
 
 ## 12. P9: completar las redes objetivo y el MVP
 

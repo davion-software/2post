@@ -18,7 +18,7 @@ X anuncia USD 20 promocionales para la primera tarjeta elegible y compra de cré
 
 Como referencia, USD 50 alcanzan para 3.333 creates sin URL o 250 con URL, antes de cualquier operación auxiliar. USD 90 cubrirían 6.000 o 450, respectivamente, si ese saldo estuviera financiado. Con 10 workspaces, 50 publicaciones por workspace y 50 % con URL, el costo de creates sería USD 53,75. Haría falta financiar más que la compra inicial de USD 50.
 
-Estos importes cubren consumo de X. El límite independiente de infraestructura del piloto es de 5 USD al mes antes de impuestos. [C2.2](references/C2.2.md) prepara pruebas con Railway Free y un objetivo de 0 USD. La [infraestructura de AWS](references/C2.1.md), el dominio, el correo, el procesador de pagos y la operación tienen presupuesto separado. No representan el costo total de operar 2post.
+Estos importes cubren consumo de X. El límite independiente de infraestructura del piloto es de 5 USD al mes antes de impuestos. [C2.3](references/C2.3.md) prepara el ensayo en Railway Hobby, cuya cuota de 5 USD incluye 5 USD de consumo. La [infraestructura de AWS](references/C2.1.md), el dominio, el correo, el procesador de pagos y la operación tienen presupuesto separado. No representan el costo total de operar 2post.
 
 ## 2. Planes desde el lanzamiento
 
