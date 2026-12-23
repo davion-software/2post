@@ -66,7 +66,7 @@ export default defineRailway((context) => {
         drainingSeconds: 60,
         memoryMiB: 160,
       }),
-      // Preparar las imágenes más costosas llega a 419 MB en Docker.
+      // Preparar las imágenes más costosas llega a 395 MB en Docker.
       processService('api', {
         health: '/health/ready',
         drainingSeconds: 35,
