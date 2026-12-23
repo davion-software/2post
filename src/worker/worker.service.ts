@@ -144,7 +144,7 @@ export class WorkerService implements OnModuleDestroy {
           await Promise.all(
             jobs.map(async (job) => {
               if (job.data.environment !== environment) return;
-              const result = await executor.run(job.data);
+              const result = await executor.run(job.data, this.closing.signal);
               if (result)
                 this.logger.job({
                   ...result,

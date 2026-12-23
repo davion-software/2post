@@ -1,5 +1,6 @@
 import { accountEvent } from './events.js';
 import { privateImage } from './images.js';
+import { ImageSlots } from '../../image-slots.js';
 import type { BlueskyClient } from '../../social-sdk/bluesky.js';
 import {
   TokenStore,
@@ -51,6 +52,7 @@ export type Job = {
   workspaceId: string;
   version: number;
   environment: 'test' | 'live';
+  image?: boolean;
 };
 type Options = {
   grace: number;
@@ -449,7 +451,16 @@ export class Execution {
       );
     });
   }
-  async run(job: Job) {
+  // Cada foto ocupa varias veces su peso mientras se envía. Sin este tope, ocho a la vez agotan el worker.
+  private readonly sendingImages = new ImageSlots(2, Infinity);
+  async run(job: Job, closing?: AbortSignal) {
+    if (!job.image) return this.deliver(job);
+    // Espera antes de reclamar para no gastar el plazo del intento. Al cerrar, queda en cola para otro worker.
+    return this.sendingImages.run(async () =>
+      closing?.aborted ? undefined : this.deliver(job),
+    );
+  }
+  private async deliver(job: Job) {
     const c = await this.claim(job);
     if (!c) return;
     if (c.p.environment === 'live') {
@@ -525,18 +536,24 @@ export class Execution {
     send: (signal: AbortSignal) => Promise<Result>,
     revision?: Revision,
   ) {
-    const signal = AbortSignal.timeout(30000);
+    const deadline = new AbortController();
     const pending = Promise.resolve()
-      .then(() => send(signal))
+      .then(() => send(deadline.signal))
       .catch((): Result =>
         a.reference
           ? { kind: 'processing', reference: a.reference }
           : { kind: 'unknown' },
       );
-    const timeout = new Promise<null>((resolve) =>
-      signal.addEventListener('abort', () => resolve(null), { once: true }),
-    );
+    // AbortSignal.timeout retendría la foto los 30 segundos aunque el envío ya hubiera terminado.
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        deadline.abort(new DOMException('Plazo agotado', 'TimeoutError'));
+        resolve(null);
+      }, 30000);
+    });
     const result = await Promise.race([pending, timeout]);
+    clearTimeout(timer);
     await this.save(
       a,
       result ??

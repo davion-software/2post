@@ -50,6 +50,9 @@ export const { recordCommercial, commercialCommand, claimLiveSlot } =
 export const { Execution } = requireCompiled(
   '../../dist/adapters/postgres/publishing/execution.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/execution.js');
+export const { Scheduler } = requireCompiled(
+  '../../dist/adapters/postgres/publishing/scheduler.js',
+) as typeof import('../../dist/adapters/postgres/publishing/scheduler.js');
 export const { SimulatedGateway } = requireCompiled(
   '../../dist/modules/publishing/domain/gateway.js',
 ) as typeof import('../../dist/modules/publishing/domain/gateway.js');

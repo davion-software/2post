@@ -34,7 +34,7 @@ export class Scheduler {
         Job & { accountId: string; priority: number }
       >(sql`
  with due as (
- select p.id,p.workspace_id,p.brand_id,p.social_account_id,p.environment,p.version,p.status, ${availableAt} as due_at from publications p left join outbox o on o.publication_id=p.id and o.version=p.version
+ select p.id,p.workspace_id,p.brand_id,p.social_account_id,p.environment,p.version,p.status, coalesce(jsonb_typeof(p.snapshot->'image')='object',false) as image, ${availableAt} as due_at from publications p left join outbox o on o.publication_id=p.id and o.version=p.version
  where p.environment=${this.environment} and ${due} and (o.sent_at is null or o.sent_at<clock_timestamp()-interval '10 seconds')
  order by ${availableAt},p.id limit 100 for update of p skip locked
  ), signalled as (
@@ -42,7 +42,7 @@ export class Scheduler {
  select workspace_id,environment,brand_id,id,version,'publication.'||status,clock_timestamp(),clock_timestamp() from due
  on conflict(publication_id,version) do update set sent_at=excluded.sent_at,updated_at=clock_timestamp()
  returning publication_id,version)
- select d.id,d.workspace_id as "workspaceId",d.version::int,d.environment,d.social_account_id as "accountId",
+ select d.id,d.workspace_id as "workspaceId",d.version::int,d.environment,d.image,d.social_account_id as "accountId",
   (1-row_number() over(partition by d.social_account_id order by d.due_at,d.id))::int as priority
  from due d join signalled o on o.publication_id=d.id and o.version=d.version
  order by d.due_at,d.id`);

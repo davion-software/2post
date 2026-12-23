@@ -322,26 +322,41 @@ export async function bindSnapshots(
     )
     .onConflictDoNothing();
 }
+const chunkBytes = 256 * 1024;
 export async function privateImage(tx: Tx, b: Scope, info: ImageInfo) {
+  const found = and(
+    scoped(b),
+    eq(images.id, info.mediaId),
+    eq(images.status, 'ready'),
+    or(eq(images.sha256, info.sha256), eq(images.reducedSha256, info.sha256)),
+  );
+  // La fila queda fija para que todos los trozos salgan de los mismos bytes.
   const [asset] = await tx
     .select({
-      payload: images.payload,
-      sha256: images.sha256,
-      reducedPayload: images.reducedPayload,
+      full: sql<boolean>`${images.sha256}=${info.sha256}`,
+      bytes: images.bytes,
+      reducedBytes: images.reducedBytes,
     })
     .from(images)
-    .where(
-      and(
-        scoped(b),
-        eq(images.id, info.mediaId),
-        eq(images.status, 'ready'),
-        or(
-          eq(images.sha256, info.sha256),
-          eq(images.reducedSha256, info.sha256),
-        ),
-      ),
-    );
-  return asset?.sha256 === info.sha256 ? asset.payload : asset?.reducedPayload;
+    .where(found)
+    .for('share');
+  if (!asset) return;
+  const column = asset.full ? images.payload : images.reducedPayload;
+  const payload = Buffer.alloc(
+    (asset.full ? asset.bytes : asset.reducedBytes) ?? 0,
+  );
+  // PostgreSQL entrega los bytes como texto. De una vez, una foto de 5 MB deja unos 15 MB por liberar.
+  for (let at = 0; at < payload.length; at += chunkBytes) {
+    const [part] = await tx
+      .select({
+        chunk: sql<Buffer>`substring(${column} from ${at + 1}::int for ${chunkBytes}::int)`,
+      })
+      .from(images)
+      .where(found);
+    if (!part) return;
+    part.chunk.copy(payload, at);
+  }
+  return payload;
 }
 async function discardReservation(tx: Tx, id: string) {
   const now = await clock(tx);

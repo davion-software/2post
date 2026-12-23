@@ -2,6 +2,8 @@ import { Client as PgClient } from 'pg';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -9,12 +11,16 @@ import {
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vite-plus/test';
 import {
+  AppLogger,
   Execution,
+  Scheduler,
   SimulatedGateway,
   expireReviews,
   createApiApplication,
   loadConfig,
 } from '../helpers/compiled.js';
+import type { PgBoss } from 'pg-boss';
+import type { Job } from '../../src/adapters/postgres/publishing/execution.js';
 import { noisyPhoto, sourcePhoto } from '../helpers/photo.js';
 import { passkey } from '../helpers/passkey.js';
 import { pilot } from '../helpers/pilot.js';
@@ -1140,6 +1146,116 @@ it('la persona aprueba y el worker envía la foto completa a X y la reducida a B
     ]),
   );
   expect(sent).toEqual({ x: asset.sha256, bluesky: asset.reduced.sha256 });
+});
+
+async function photoJobs(times: number) {
+  const { key, owner, brandId, body } = await demo();
+  const mediaId = await uploadPhoto(key, brandId);
+  const jobs = [];
+  for (let i = 0; i < times; i++) {
+    const sent = await rest(
+      key,
+      'publish',
+      {
+        ...body,
+        content: { text: 'Foto ' + i, media: [{ mediaId, altText: 'Tierra' }] },
+      },
+      randomUUID(),
+    );
+    expect(sent.statusCode, sent.body).toBe(202);
+    for (const { id } of sent.json<{ publications: { id: string }[] }>()
+      .publications)
+      jobs.push({
+        id,
+        workspaceId: owner.workspaceId,
+        version: 1,
+        environment: 'test' as const,
+        image: true,
+      });
+  }
+  return jobs;
+}
+const limits = { grace: 900, late: 60, perMinute: 600 };
+
+it('envía como mucho dos fotos a la vez, sin retener el texto, y al cerrar deja el resto en cola', async () => {
+  const photos = [...(await photoJobs(1)), ...(await photoJobs(1))];
+  const { key, owner, body } = await demo();
+  const text = (await rest(key, 'publish', body, randomUUID())).json<{
+    publications: { id: string }[];
+  }>().publications[0]!;
+  const gateway = new SimulatedGateway();
+  let release!: () => void;
+  const open = new Promise<void>((resolve) => (release = resolve));
+  let sending = 0;
+  vi.spyOn(gateway, 'create').mockImplementation(async (input) => {
+    if (input.image) {
+      sending++;
+      await open;
+    }
+    return { kind: 'published', externalId: 'sim-' + input.id };
+  });
+  const worker = new Execution(local.database, gateway, limits);
+  const closing = new AbortController();
+  const runs = photos.map((job) => worker.run(job, closing.signal));
+  await vi.waitFor(() => expect(sending).toBe(2));
+  const sent = await worker.run({
+    id: text.id,
+    workspaceId: owner.workspaceId,
+    version: 1,
+    environment: 'test',
+  });
+  expect(sent?.status).toBe('published');
+  expect(sending).toBe(2);
+  closing.abort();
+  release();
+  const results = await Promise.all(runs);
+  expect(results.filter((r) => r?.status === 'published')).toHaveLength(2);
+  expect(results.filter((r) => !r)).toHaveLength(2);
+  const waiting = photos.filter((_, i) => !results[i]);
+  for (const job of waiting)
+    expect((await worker.run(job))?.status).toBe('published');
+});
+
+it('la señal del planificador distingue los envíos con foto', async () => {
+  const photos = await photoJobs(1);
+  const { key, body } = await demo();
+  const text = (await rest(key, 'publish', body, randomUUID())).json<{
+    publications: { id: string }[];
+  }>().publications;
+  const send = vi.fn<(queue: string, job: Job) => Promise<string>>(async () =>
+    randomUUID(),
+  );
+  const scheduler = new Scheduler(
+    local.database,
+    { send } as unknown as PgBoss,
+    new Execution(local.database, new SimulatedGateway(), limits),
+    { warn: vi.fn() } as unknown as InstanceType<typeof AppLogger>,
+    900,
+  );
+  while (await scheduler.enqueue());
+  const signals = new Map(
+    send.mock.calls.map(([, job]) => [job.id, job.image]),
+  );
+  expect(photos.map((p) => signals.get(p.id))).toEqual([true, true]);
+  expect(text.map((p) => signals.get(p.id))).toEqual([false, false]);
+});
+
+it('libera la foto al terminar el envío, sin esperar a que venza su plazo', async () => {
+  const [job] = await photoJobs(1);
+  const gateway = new SimulatedGateway();
+  let photo: WeakRef<Uint8Array> | undefined;
+  gateway.create = async (input) => {
+    photo = new WeakRef(input.image!.payload);
+    return { kind: 'published', externalId: 'sim-' + input.id };
+  };
+  const worker = new Execution(local.database, gateway, limits);
+  expect((await worker.run(job!))?.status).toBe('published');
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc') as () => void;
+  await vi.waitFor(() => {
+    collect();
+    expect(photo!.deref()).toBeUndefined();
+  });
 });
 
 async function restrictToBlue(d: Awaited<ReturnType<typeof demo>>) {
