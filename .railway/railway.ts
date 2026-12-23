@@ -14,8 +14,8 @@ type Process = {
 };
 
 export default defineRailway((context) => {
-  if (context.projectName !== '2post' || context.environmentName !== 'preview')
-    throw new Error('Expected 2post / preview');
+  if (context.projectName !== '2post' || context.environmentName !== 'staging')
+    throw new Error('Expected 2post / staging');
 
   const build = {
     builder: 'DOCKERFILE',
@@ -39,7 +39,7 @@ export default defineRailway((context) => {
       },
       env: {
         NODE_ENV: 'production',
-        TWOPOST_STAGE: 'preview',
+        TWOPOST_STAGE: 'staging',
         BLUESKY_ENABLED: 'false',
         HOST: '0.0.0.0',
         PORT: '8080',
@@ -64,7 +64,8 @@ export default defineRailway((context) => {
       processService('worker', {
         health: '/health/live',
         drainingSeconds: 60,
-        memoryMiB: 160,
+        // Enviar fotos de 5 MB llega a 168 MB con un límite de 160 MiB.
+        memoryMiB: 256,
       }),
       // Preparar las imágenes más costosas llega a 395 MB en Docker.
       processService('api', {

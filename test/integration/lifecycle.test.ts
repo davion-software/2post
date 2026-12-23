@@ -99,7 +99,7 @@ it.each([
       env: {
         PATH: process.env.PATH,
         NODE_ENV: 'production',
-        TWOPOST_STAGE: 'preview',
+        TWOPOST_STAGE: 'staging',
         API_KEY_PEPPER: 'b'.repeat(64),
         PUBLIC_ORIGIN: undefined,
         DATABASE_URL: databaseUrl,

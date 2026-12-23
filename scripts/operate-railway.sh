@@ -7,7 +7,7 @@ if [[ $# != 1 || ! $1 =~ ^[a-f0-9-]{36}$ ]]; then
   echo 'Usage: bash scripts/operate-railway.sh <project-id> < operation.json' >&2
   exit 2
 fi
-target=(--project "$1" --environment preview)
+target=(--project "$1" --environment staging)
 sql() {
   railway ssh --service postgres "${target[@]}" -- psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null
 }

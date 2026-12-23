@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 case "$*" in
   "") profile=production; database_image=postgres:17.12-alpine ;;
-  --small) profile=preview; database_image=postgres:18.7-alpine ;;
+  --small) profile=staging; database_image=postgres:18.7-alpine ;;
   *) echo 'Usage: bash scripts/check-production.sh [--small]' >&2; exit 2 ;;
 esac
 prefix="two-post-smoke-$(node -p 'crypto.randomUUID()')"
@@ -31,9 +31,9 @@ CREATE EXTENSION pg_stat_statements;
 SQL
 # El mismo archivo que prepara Railway. Se aplica antes de migrar y se repite después.
 sql < db/roles.sql >/dev/null
-if [[ $profile == preview ]]; then dbhost=postgres.railway.internal; else dbhost=postgres; fi
+if [[ $profile == staging ]]; then dbhost=postgres.railway.internal; else dbhost=postgres; fi
 db=(--network "$prefix" -e "DATABASE_URL=postgresql://migrator@$dbhost:5432/pilot")
-if [[ $profile == preview ]]; then db+=(-e RAILWAY_PROJECT_NAME=2post); fi
+if [[ $profile == staging ]]; then db+=(-e RAILWAY_PROJECT_NAME=2post); fi
 for _ in 1 2; do
   docker run --rm "${db[@]}" "$image" node dist/entrypoints/migrate.js
 done
@@ -57,8 +57,8 @@ SQL
 export API_KEY_PEPPER="$(node -p 'crypto.randomBytes(32).toString("hex")')"
 settings=(--network "$prefix" -e API_KEY_PEPPER -e PORT=8091 \
   -e PUBLIC_ORIGIN=https://api.example.test -e "TWOPOST_STAGE=$profile")
-if [[ $profile == preview ]]; then
-  settings+=(-e RAILWAY_PROJECT_NAME=2post -e RAILWAY_ENVIRONMENT_NAME=preview --cpus=0.1 --memory=256m --memory-swap=256m -e DATABASE_POOL_MAX=4 -e BLUESKY_ENABLED=false)
+if [[ $profile == staging ]]; then
+  settings+=(-e RAILWAY_PROJECT_NAME=2post -e RAILWAY_ENVIRONMENT_NAME=staging --cpus=0.1 --memory=256m --memory-swap=256m -e DATABASE_POOL_MAX=4 -e BLUESKY_ENABLED=false)
 else
   export SOCIAL_CREDENTIAL_KEY="$(node -p 'crypto.randomBytes(32).toString("hex")')"
   settings+=(-e SOCIAL_CREDENTIAL_KEY -e BLUESKY_ENABLED=true -e AWS_EXECUTION_ENV=AWS_ECS_FARGATE)
@@ -85,8 +85,8 @@ function get(path,headers={}) {
 (async()=>{
   assert.notEqual(process.getuid(),0);
   for(const name of ['.env','src','test','.git','node_modules/typescript']) assert(!fs.existsSync(name));
-  const preview=process.env.TWOPOST_STAGE==='preview';
-  const attempts=preview?180:45;
+  const staging=process.env.TWOPOST_STAGE==='staging';
+  const attempts=staging?180:45;
   for(let i=0;i<attempts;i++){
     if(await get('/health/live').then(r=>r.status===200,()=>false)) break;
     await new Promise(resolve=>setTimeout(resolve,500));
@@ -98,7 +98,7 @@ function get(path,headers={}) {
     const headers={host:domain,'x-forwarded-proto':'https'};
     assert.equal((await get('/v1/me',headers)).status,401);
     const metadata=await get('/oauth-client-metadata.json',headers);
-    if(preview) assert.equal(metadata.status,404);
+    if(staging) assert.equal(metadata.status,404);
     else {
       assert.equal(metadata.status,200);
       assert.equal(JSON.parse(metadata.body).client_id,'https://'+domain+'/oauth-client-metadata.json');
@@ -185,7 +185,7 @@ if [[ $i == 10 ]]; then
   echo 'Expected one completed job' >&2
   exit 1
 fi
-if [[ $profile == preview ]]; then
+if [[ $profile == staging ]]; then
   worker_calls() {
     sql -Atc "SELECT coalesce(sum(calls),0) FROM pg_stat_statements WHERE userid='worker'::regrole"
   }

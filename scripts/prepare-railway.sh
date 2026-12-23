@@ -9,7 +9,7 @@ if [[ $# != 2 || ! $1 =~ ^[a-f0-9-]{36}$ || ! $2 =~ ^https://[a-z0-9.-]+$ ]]; th
   exit 2
 fi
 origin=$2
-target=(--project "$1" --environment preview)
+target=(--project "$1" --environment staging)
 
 variable_names() {
   railway variable list --service "$1" "${target[@]}" --json |
@@ -17,8 +17,8 @@ variable_names() {
 }
 project=$(railway variable list --service postgres "${target[@]}" --json |
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s);console.log(v.RAILWAY_PROJECT_NAME+"/"+v.RAILWAY_ENVIRONMENT_NAME)})')
-if [[ $project != 2post/preview ]]; then
-  echo "Expected 2post/preview, found $project" >&2
+if [[ $project != 2post/staging ]]; then
+  echo "Expected 2post/staging, found $project" >&2
   exit 1
 fi
 # Cambiar el pepper invalida todas las API keys. Rotar es otra operación.

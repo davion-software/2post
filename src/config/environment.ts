@@ -33,7 +33,7 @@ const environmentSchema = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
   PUBLIC_ORIGIN: publicOrigin.optional(),
-  TWOPOST_STAGE: z.enum(['preview', 'production']).optional(),
+  TWOPOST_STAGE: z.enum(['staging', 'production']).optional(),
   BLUESKY_ENABLED: z
     .enum(['true', 'false'])
     .default('false')

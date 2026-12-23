@@ -100,7 +100,7 @@ it('C1 exige origen HTTPS canónico y activación separada para Bluesky en produ
       'Invalid configuration',
     );
   for (const override of [
-    { TWOPOST_STAGE: 'preview' },
+    { TWOPOST_STAGE: 'staging' },
     { TWOPOST_STAGE: undefined },
     { NODE_ENV: 'test' },
     { SOCIAL_CREDENTIAL_KEY: undefined },
@@ -113,13 +113,13 @@ it('C1 exige origen HTTPS canónico y activación separada para Bluesky en produ
     );
 });
 
-it('C2.2 limita la vista previa de Railway a PostgreSQL interno', () => {
+it('C2.2 limita staging en Railway a PostgreSQL interno', () => {
   const base = {
     NODE_ENV: 'production',
     API_KEY_PEPPER: 'a'.repeat(64),
-    TWOPOST_STAGE: 'preview',
+    TWOPOST_STAGE: 'staging',
     RAILWAY_PROJECT_NAME: '2post',
-    RAILWAY_ENVIRONMENT_NAME: 'preview',
+    RAILWAY_ENVIRONMENT_NAME: 'staging',
     RAILWAY_PROJECT_ID: 'sample',
     DATABASE_URL: 'postgresql://api@postgres.railway.internal:5432/pilot',
   };
@@ -150,13 +150,13 @@ it('aplica los límites de Railway a cualquier proyecto y separa al migrador', (
     ['DATABASE_URL', 'postgresql://postgres@postgres.railway.internal/pilot'],
     ['DATABASE_URL', 'postgresql://worker@public.example.test/pilot'],
     ['TWOPOST_STAGE', undefined],
-    ['TWOPOST_STAGE', 'staging'],
+    ['TWOPOST_STAGE', 'preview'],
     ['NODE_ENV', 'development'],
   ] as const)
     expect(() => loadConfig({ ...production, [field]: value })).toThrow(
       'Invalid configuration: ' + field,
     );
-  for (const RAILWAY_ENVIRONMENT_NAME of ['preview', undefined])
+  for (const RAILWAY_ENVIRONMENT_NAME of ['staging', undefined])
     expect(() =>
       loadConfig({ ...production, RAILWAY_ENVIRONMENT_NAME }),
     ).toThrow('Invalid configuration: TWOPOST_STAGE');
