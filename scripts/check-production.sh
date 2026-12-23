@@ -28,47 +28,38 @@ sql() {
 }
 sql <<'SQL'
 CREATE EXTENSION pg_stat_statements;
-CREATE ROLE migrator LOGIN;
-CREATE ROLE api LOGIN;
-CREATE ROLE worker LOGIN;
-CREATE ROLE operator LOGIN;
-CREATE DATABASE pilot OWNER migrator;
 SQL
-db=(--network "$prefix" -e DATABASE_URL=postgresql://migrator@postgres:5432/pilot)
+# El mismo archivo que prepara Railway. Se aplica antes de migrar y se repite después.
+sql < db/roles.sql >/dev/null
+if [[ $profile == preview ]]; then dbhost=postgres.railway.internal; else dbhost=postgres; fi
+db=(--network "$prefix" -e "DATABASE_URL=postgresql://migrator@$dbhost:5432/pilot")
+if [[ $profile == preview ]]; then db+=(-e RAILWAY_PROJECT_NAME=2post); fi
 for _ in 1 2; do
   docker run --rm "${db[@]}" "$image" node dist/entrypoints/migrate.js
 done
-sql pilot <<'SQL'
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO api,worker,operator;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO api,worker,operator;
-GRANT SELECT, USAGE ON ALL SEQUENCES IN SCHEMA public TO api,worker,operator;
-GRANT USAGE ON SCHEMA pgboss TO worker;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA pgboss TO worker;
-GRANT SELECT, USAGE ON ALL SEQUENCES IN SCHEMA pgboss TO worker;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pgboss TO worker;
+sql < db/roles.sql >/dev/null
+# Una tabla de una migración futura debe quedar accesible sin repetir los permisos.
+sql pilot <<'SQL' >/dev/null
+SET ROLE migrator;
+CREATE TABLE public.future_table (id int);
+CREATE TABLE pgboss.future_table (id int);
+RESET ROLE;
+SET ROLE api; SELECT * FROM public.future_table; RESET ROLE;
+SET ROLE worker; SELECT * FROM public.future_table, pgboss.future_table; RESET ROLE;
 DO $$
 BEGIN
-  IF EXISTS (
-    SELECT FROM pg_roles
-    WHERE rolname IN ('api', 'worker', 'operator')
-      AND (rolsuper OR has_database_privilege(rolname, 'pilot', 'CREATE')
-        OR has_schema_privilege(rolname, 'public', 'CREATE')
-        OR has_schema_privilege(rolname, 'pgboss', 'CREATE')
-        OR has_schema_privilege(rolname, 'pgboss', 'USAGE') <> (rolname = 'worker'))
-  ) THEN
-    RAISE EXCEPTION 'Unexpected runtime role privileges';
+  IF has_table_privilege('api', 'pgboss.future_table', 'SELECT') THEN
+    RAISE EXCEPTION 'api can read the queue';
   END IF;
 END $$;
+DROP TABLE public.future_table, pgboss.future_table;
 SQL
 export API_KEY_PEPPER="$(node -p 'crypto.randomBytes(32).toString("hex")')"
 settings=(--network "$prefix" -e API_KEY_PEPPER -e PORT=8091 \
   -e PUBLIC_ORIGIN=https://api.example.test -e "TWOPOST_STAGE=$profile")
 if [[ $profile == preview ]]; then
-  dbhost=postgres.railway.internal
-  settings+=(-e RAILWAY_PROJECT_NAME=two-post-lab --cpus=0.1 --memory=256m --memory-swap=256m -e DATABASE_POOL_MAX=4 -e BLUESKY_ENABLED=false)
+  settings+=(-e RAILWAY_PROJECT_NAME=2post -e RAILWAY_ENVIRONMENT_NAME=preview --cpus=0.1 --memory=256m --memory-swap=256m -e DATABASE_POOL_MAX=4 -e BLUESKY_ENABLED=false)
 else
-  dbhost=postgres
   export SOCIAL_CREDENTIAL_KEY="$(node -p 'crypto.randomBytes(32).toString("hex")')"
   settings+=(-e SOCIAL_CREDENTIAL_KEY -e BLUESKY_ENABLED=true -e AWS_EXECUTION_ENV=AWS_ECS_FARGATE)
 fi
@@ -208,3 +199,13 @@ if [[ $profile == preview ]]; then
     echo "$service peak (bytes): $peak"
   done
 fi
+for service in worker api; do
+  docker stop --time 60 "$prefix-$service" >/dev/null
+  code=$(docker inspect -f '{{.State.ExitCode}}' "$prefix-$service")
+  # 137 significa que agotó el plazo y Docker lo mató.
+  if [[ $code != 0 && $code != 143 ]]; then
+    echo "$service did not close cleanly: $code" >&2
+    exit 1
+  fi
+  echo "$service closed cleanly"
+done

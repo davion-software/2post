@@ -1,32 +1,41 @@
 import {
   defineRailway,
-  image,
   postgres,
   preserve,
   project,
   service,
 } from 'railway/iac';
 
+type Process = {
+  health: string;
+  // Debe superar el cierre ordenado del proceso. Railway concede cero segundos por defecto.
+  drainingSeconds: number;
+};
+
 export default defineRailway((context) => {
-  if (
-    context.projectName !== 'two-post-lab' ||
-    context.environmentName !== 'preview'
-  )
-    throw new Error('Expected two-post-lab / preview');
+  if (context.projectName !== '2post' || context.environmentName !== 'preview')
+    throw new Error('Expected 2post / preview');
 
-  const digest = process.env.TWOPOST_LAB_IMAGE;
-  if (
-    digest &&
-    !/^[a-z0-9.-]+\/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$/.test(digest)
-  )
-    throw new Error('Expected an immutable TWOPOST_LAB_IMAGE');
+  const build = {
+    builder: 'DOCKERFILE',
+    dockerfilePath: 'Dockerfile',
+  } as const;
 
-  function processService(name: 'api' | 'worker') {
+  // Sin origen: `railway up` sube un commit elegido y ningún push despliega por su cuenta.
+  function processService(
+    name: 'api' | 'worker',
+    { health, drainingSeconds }: Process,
+  ) {
     return service(name, {
-      ...(digest ? { source: image(digest) } : {}),
+      build,
       start: `node dist/entrypoints/${name}.js`,
-      healthcheck: name === 'api' ? '/health/ready' : '/health/live',
+      healthcheck: health,
       healthcheckTimeout: 180,
+      deploy: {
+        drainingSeconds,
+        restartPolicyType: 'ALWAYS',
+        limitOverride: { containers: { memoryBytes: 512 * 1024 * 1024 } },
+      },
       env: {
         NODE_ENV: 'production',
         TWOPOST_STAGE: 'preview',
@@ -41,11 +50,18 @@ export default defineRailway((context) => {
     });
   }
 
-  return project('two-post-lab', {
+  return project('2post', {
     resources: [
       postgres('postgres'),
-      processService('api'),
-      processService('worker'),
+      // Termina al aplicar las migraciones. Ningún otro proceso recibe su credencial.
+      service('migrator', {
+        build,
+        start: 'node dist/entrypoints/migrate.js',
+        deploy: { restartPolicyType: 'NEVER' },
+        env: { NODE_ENV: 'production', DATABASE_URL: preserve() },
+      }),
+      processService('worker', { health: '/health/live', drainingSeconds: 60 }),
+      processService('api', { health: '/health/ready', drainingSeconds: 35 }),
     ],
   });
 });
