@@ -1,4 +1,5 @@
 import { createApiApplication } from '../bootstrap/api.js';
+import { startupFailure } from '../bootstrap/startup-failure.js';
 import { loadConfig } from '../config/environment.js';
 
 async function main(): Promise<void> {
@@ -12,9 +13,4 @@ async function main(): Promise<void> {
   }
 }
 
-void main().catch(() => {
-  console.error(
-    'API startup failed. Check configuration and service availability.',
-  );
-  process.exitCode = 1;
-});
+void main().catch((error: unknown) => startupFailure('API startup', error));

@@ -14,7 +14,7 @@ const publicOrigin = z.string().refine((value) => {
   );
 });
 
-export const databaseUrl = z.url().refine((value) => {
+const databaseUrl = z.url().refine((value) => {
   if (!URL.canParse(value)) return false;
   const url = new URL(value);
   return (
@@ -82,33 +82,68 @@ export class AppConfig {
   constructor(readonly values: Readonly<Environment>) {}
 }
 
-export function loadConfig(
-  environment: Record<string, string | undefined> = process.env,
-): AppConfig {
+// El mensaje solo nombra variables. Nunca contiene sus valores.
+export class ConfigurationError extends Error {}
+const invalid = (...fields: string[]) =>
+  new ConfigurationError(`Invalid configuration: ${fields.join(', ')}`);
+
+const railwayHost = 'postgres.railway.internal';
+type Variables = Record<string, string | undefined>;
+function onRailway(environment: Variables) {
+  return !!(
+    environment.RAILWAY_PROJECT_ID ??
+    environment.RAILWAY_ENVIRONMENT_ID ??
+    environment.RAILWAY_PROJECT_NAME
+  );
+}
+// En Railway cada proceso entra por la red privada con su propio rol, nunca con el administrador.
+function privateDatabase(value: string, roles: string[]) {
+  const url = new URL(value);
+  return (
+    url.hostname === railwayHost &&
+    roles.includes(url.username) &&
+    [...url.searchParams.keys()].every((name) =>
+      ['sslmode', 'sslrootcert'].includes(name),
+    )
+  );
+}
+export function migrationDatabase(environment: Variables = process.env) {
+  const result = databaseUrl.safeParse(environment.DATABASE_URL);
+  if (
+    !result.success ||
+    (onRailway(environment) && !privateDatabase(result.data, ['migrator']))
+  )
+    throw invalid('DATABASE_URL');
+  return result.data;
+}
+
+export function loadConfig(environment: Variables = process.env): AppConfig {
   const result = environmentSchema.safeParse(environment);
   if (!result.success) {
     // No incluir valores: DATABASE_URL puede contener credenciales.
     const fields = [
       ...new Set(result.error.issues.map((issue) => issue.path.join('.'))),
     ];
-    throw new Error(`Invalid configuration: ${fields.join(', ')}`);
+    throw invalid(...fields);
   }
-  if (environment.RAILWAY_PROJECT_NAME === 'two-post-lab') {
-    const database = new URL(result.data.DATABASE_URL);
+  if (onRailway(environment)) {
+    const { NODE_ENV, TWOPOST_STAGE, DATABASE_URL } = result.data;
+    if (NODE_ENV !== 'production') throw invalid('NODE_ENV');
     if (
-      result.data.TWOPOST_STAGE !== 'preview' ||
-      database.hostname !== 'postgres.railway.internal' ||
-      !['api', 'worker', 'operator'].includes(database.username) ||
-      [...database.searchParams.keys()].some(
-        (name) => !['sslmode', 'sslrootcert'].includes(name),
-      )
+      !TWOPOST_STAGE ||
+      (TWOPOST_STAGE === 'production' &&
+        environment.RAILWAY_ENVIRONMENT_NAME !== 'production')
     )
-      throw new Error('Invalid configuration: TWOPOST_STAGE, DATABASE_URL');
+      throw invalid('TWOPOST_STAGE');
+    if (!privateDatabase(DATABASE_URL, ['api', 'worker', 'operator']))
+      throw invalid('DATABASE_URL');
   }
   if (environment.P0_TEST_KEY_SHA256 !== undefined)
-    throw new Error('P0_TEST_KEY_SHA256 retired. Configure API_KEY_PEPPER.');
+    throw new ConfigurationError(
+      'P0_TEST_KEY_SHA256 retired. Configure API_KEY_PEPPER.',
+    );
   if (result.data.NODE_ENV === 'production' && !result.data.API_KEY_PEPPER)
-    throw new Error('Invalid configuration: API_KEY_PEPPER');
+    throw invalid('API_KEY_PEPPER');
   const {
     PUBLIC_ORIGIN,
     BLUESKY_ENABLED,
@@ -123,9 +158,9 @@ export function loadConfig(
       result.data.TWOPOST_STAGE) &&
     NODE_ENV !== 'production'
   )
-    throw new Error('Invalid configuration: NODE_ENV');
+    throw invalid('NODE_ENV');
   if (PUBLIC_ORIGIN && NODE_ENV !== 'production')
-    throw new Error('Invalid configuration: PUBLIC_ORIGIN');
+    throw invalid('PUBLIC_ORIGIN');
   if (
     BLUESKY_ENABLED &&
     (!PUBLIC_ORIGIN ||
@@ -133,8 +168,11 @@ export function loadConfig(
       key === API_KEY_PEPPER ||
       result.data.TWOPOST_STAGE !== 'production')
   )
-    throw new Error(
-      'Invalid configuration: BLUESKY_ENABLED, PUBLIC_ORIGIN, SOCIAL_CREDENTIAL_KEY, TWOPOST_STAGE',
+    throw invalid(
+      'BLUESKY_ENABLED',
+      'PUBLIC_ORIGIN',
+      'SOCIAL_CREDENTIAL_KEY',
+      'TWOPOST_STAGE',
     );
 
   if (
@@ -145,9 +183,7 @@ export function loadConfig(
       key === result.data.API_KEY_PEPPER ||
       result.data.NODE_ENV === 'production')
   )
-    throw new Error(
-      'Invalid configuration: BLUESKY_PILOT_ORIGIN, SOCIAL_CREDENTIAL_KEY',
-    );
+    throw invalid('BLUESKY_PILOT_ORIGIN', 'SOCIAL_CREDENTIAL_KEY');
 
   if (
     API_KEY_PEPPER &&
@@ -159,6 +195,6 @@ export function loadConfig(
       HOST === '0.0.0.0'
     )
   )
-    throw new Error('Invalid configuration: HOST');
+    throw invalid('HOST');
   return new AppConfig(Object.freeze(result.data));
 }

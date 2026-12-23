@@ -82,3 +82,40 @@ it('releases the worker database pool after startup failure', async () => {
     ),
   ).rejects.toBeDefined();
 });
+
+it.each([
+  ['api', { HOST: '0.0.0.0', API_KEY_PEPPER: 'a'.repeat(64) }, 'HOST'],
+  ['worker', { DATABASE_POOL_MAX: '0' }, 'DATABASE_POOL_MAX'],
+  ['migrate', { DATABASE_URL: 'do-not-log' }, 'DATABASE_URL'],
+  [
+    'worker',
+    { DATABASE_URL: 'postgresql://local:do-not-log@127.0.0.1:1/unavailable' },
+    'ECONNREFUSED',
+  ],
+] as const)(
+  'explica por qué no arranca %s sin mostrar valores (%o)',
+  async (service, environment, reason) => {
+    const child = spawn(process.execPath, [`dist/entrypoints/${service}.js`], {
+      env: {
+        PATH: process.env.PATH,
+        NODE_ENV: 'production',
+        TWOPOST_STAGE: 'preview',
+        API_KEY_PEPPER: 'b'.repeat(64),
+        PUBLIC_ORIGIN: undefined,
+        DATABASE_URL: databaseUrl,
+        LOG_LEVEL: 'silent',
+        ...environment,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    children.push(child);
+    let output = '';
+    for (const stream of [child.stdout, child.stderr])
+      stream.on('data', (chunk) => (output += String(chunk)));
+    const [code] = await once(child, 'close');
+    expect(code).toBe(1);
+    expect(output).toContain('failed.');
+    expect(output).toContain(reason);
+    expect(output).not.toContain('do-not-log');
+  },
+);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { loadConfig } from '../helpers/compiled.js';
+import { loadConfig, migrationDatabase } from '../helpers/compiled.js';
 
 const databaseUrl = 'postgresql://local:local@localhost:5432/two_post_test';
 
@@ -118,7 +118,9 @@ it('C2.2 limita la vista previa de Railway a PostgreSQL interno', () => {
     NODE_ENV: 'production',
     API_KEY_PEPPER: 'a'.repeat(64),
     TWOPOST_STAGE: 'preview',
-    RAILWAY_PROJECT_NAME: 'two-post-lab',
+    RAILWAY_PROJECT_NAME: '2post',
+    RAILWAY_ENVIRONMENT_NAME: 'preview',
+    RAILWAY_PROJECT_ID: 'sample',
     DATABASE_URL: 'postgresql://api@postgres.railway.internal:5432/pilot',
   };
   expect(loadConfig(base).values.BLUESKY_ENABLED).toBe(false);
@@ -127,8 +129,41 @@ it('C2.2 limita la vista previa de Railway a PostgreSQL interno', () => {
     { DATABASE_URL: 'postgresql://api@public.example.test:5432/pilot' },
     { DATABASE_URL: base.DATABASE_URL + '?host=public.example.test' },
     { DATABASE_URL: base.DATABASE_URL.replace('api@', 'postgres@') },
+    { DATABASE_URL: base.DATABASE_URL.replace('api@', 'migrator@') },
   ])
     expect(() => loadConfig({ ...base, ...override })).toThrow(
       'Invalid configuration',
     );
+});
+
+it('aplica los límites de Railway a cualquier proyecto y separa al migrador', () => {
+  const production = {
+    NODE_ENV: 'production',
+    API_KEY_PEPPER: 'a'.repeat(64),
+    TWOPOST_STAGE: 'production',
+    RAILWAY_ENVIRONMENT_ID: 'sample',
+    RAILWAY_ENVIRONMENT_NAME: 'production',
+    DATABASE_URL: 'postgresql://worker@postgres.railway.internal:5432/pilot',
+  };
+  expect(loadConfig(production).values.TWOPOST_STAGE).toBe('production');
+  for (const [field, value] of [
+    ['DATABASE_URL', 'postgresql://postgres@postgres.railway.internal/pilot'],
+    ['DATABASE_URL', 'postgresql://worker@public.example.test/pilot'],
+    ['TWOPOST_STAGE', undefined],
+    ['TWOPOST_STAGE', 'staging'],
+    ['NODE_ENV', 'development'],
+  ] as const)
+    expect(() => loadConfig({ ...production, [field]: value })).toThrow(
+      'Invalid configuration: ' + field,
+    );
+  for (const RAILWAY_ENVIRONMENT_NAME of ['preview', undefined])
+    expect(() =>
+      loadConfig({ ...production, RAILWAY_ENVIRONMENT_NAME }),
+    ).toThrow('Invalid configuration: TWOPOST_STAGE');
+  const migrator = 'postgresql://migrator@postgres.railway.internal/pilot';
+  expect(migrationDatabase({ ...production, DATABASE_URL: migrator })).toBe(
+    migrator,
+  );
+  expect(() => migrationDatabase(production)).toThrow('DATABASE_URL');
+  expect(migrationDatabase({ DATABASE_URL: databaseUrl })).toBe(databaseUrl);
 });

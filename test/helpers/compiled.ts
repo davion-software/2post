@@ -74,6 +74,9 @@ export const { webhookTransport } = requireCompiled(
 export const { operateTransfer } = requireCompiled(
   '../../dist/adapters/postgres/publishing/transfer.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/transfer.js');
+export const { migrationDatabase } = requireCompiled(
+  '../../dist/config/environment.js',
+) as typeof import('../../dist/config/environment.js');
 export const directoryClock = requireCompiled(
   '../../dist/adapters/postgres/access/directory.js',
 ) as typeof import('../../dist/adapters/postgres/access/directory.js');
