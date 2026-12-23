@@ -24,7 +24,7 @@ La [migración 0014](db/migrations/0014_editorial_cursors.sql) añade cinco índ
 
 ## Ensayo en Railway
 
-[C2.3](docs/references/C2.3.md) explica cómo desplegar PostgreSQL privado, el migrador, el worker y la API en Railway Hobby con datos sintéticos. La [infraestructura como código](.railway/railway.ts) sigue sin aplicar. Para ensayarlo en Docker sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.
+[C2.3](docs/references/C2.3.md) explica cómo desplegar PostgreSQL privado, el migrador, el worker y la API en Railway Hobby con datos sintéticos. La [infraestructura como código](.railway/railway.ts) está aplicada en el entorno `preview`. Para ensayarlo en Docker sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.
 
 ## Diseño de producción en AWS
 
