@@ -22,6 +22,8 @@ const maxPixels = {
 const maxOptimisedPixels = 12_500_000;
 // Al reducir una foto mayor, su decodificación ya ocupa parte de ese margen.
 const maxOptimisedCopyPixels = 6_000_000;
+// Más hilos multiplican los búferes. En Railway, pedir esa memoria tarda más que convertir la imagen.
+sharp.concurrency(1);
 // Solo se convierte una imagen a la vez, así que una difícil no debe retener a las demás.
 const maxShrinkMs = 5_000;
 const converting = new ImageSlots(1, Infinity);
