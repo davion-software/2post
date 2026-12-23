@@ -74,6 +74,9 @@ export const { webhookTransport } = requireCompiled(
 export const { operateTransfer } = requireCompiled(
   '../../dist/adapters/postgres/publishing/transfer.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/transfer.js');
+export const { RequestNotSent, pinnedFetch } = requireCompiled(
+  '../../dist/adapters/social-sdk/transport.js',
+) as typeof import('../../dist/adapters/social-sdk/transport.js');
 export const { migrationDatabase } = requireCompiled(
   '../../dist/config/environment.js',
 ) as typeof import('../../dist/config/environment.js');

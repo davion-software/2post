@@ -56,10 +56,15 @@ type Options = {
   grace: number;
   late: number;
   perMinute: number;
-  reportError?: () => void;
+  reportError?: (error: unknown) => void;
 };
 type Claim = { attempt: Attempt; p: Delivery; input: CreateInput };
 const ready = ['queued', 'scheduled', 'retry_scheduled'];
+const retryable = new Set([
+  'credential_read_failed',
+  'refresh_in_progress',
+  'refresh_postponed',
+]);
 const age = (p: Delivery, now: Date) =>
   p.scheduledAt && p.generation === 1
     ? Math.max(0, (+now - +p.scheduledAt) / 1000)
@@ -477,8 +482,7 @@ export class Execution {
     } catch (error) {
       const code =
         error instanceof CredentialError ? error.code : 'internal_error';
-      if (code === 'internal_error' || code === 'credential_unreadable')
-        this.options.reportError?.();
+      this.options.reportError?.(error);
       await this.preparationFailed(c, code);
       return;
     }
@@ -510,8 +514,7 @@ export class Execution {
         {
           kind: 'failed',
           code,
-          safeToRetry:
-            code === 'credential_read_failed' || code === 'refresh_in_progress',
+          safeToRetry: retryable.has(code),
         },
         await retryCount(tx, p),
       );
@@ -547,7 +550,7 @@ export class Execution {
         .then(async (late) => {
           if (late.kind === 'published') await this.save(a, late);
         })
-        .catch(() => this.options.reportError?.());
+        .catch((error: unknown) => this.options.reportError?.(error));
   }
   async recover(id: string, environment: Job['environment'] = 'test') {
     const poll = await this.db.db.transaction(async (tx) => {

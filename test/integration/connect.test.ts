@@ -22,6 +22,7 @@ import { sql } from 'drizzle-orm';
 import { pilot } from '../helpers/pilot.js';
 import {
   BlueskyClient,
+  RequestNotSent,
   TokenStore,
   Execution,
   SimulatedGateway,
@@ -200,6 +201,8 @@ function provider(app = local.app) {
     imageScope: true,
     lose: false,
     rotateLost: false,
+    cut: '' as '' | 'discovery' | 'token',
+    moved: false,
     denied: false,
     paths: [] as string[],
   };
@@ -235,6 +238,11 @@ function provider(app = local.app) {
     calls.paths.push(pathname);
     const response = (v: object) =>
       Response.json(v, { headers: { 'DPoP-Nonce': 'nonce' } });
+    if (calls.cut === 'discovery') throw new TypeError('Network cut');
+    if (calls.cut === 'token' && pathname === '/oauth/token')
+      throw new RequestNotSent('Connection failed');
+    if (calls.moved && origin === 'https://plc.directory')
+      return response({ id: 'did:plc:another', service: [] });
     const metadata = discovery(pathname, origin, response);
     if (metadata) return metadata;
     if (!req.headers.has('dpop')) throw new Error('Expected DPoP');
@@ -1853,6 +1861,40 @@ it('una rotación incierta no permite reusar el secreto ni enviar', async () => 
   );
   expect(d.calls.tokens).toBe(2);
   expect(d.calls.creates).toBe(0);
+});
+it.each(['discovery', 'token'] as const)(
+  'un corte de red en %s antes de entregar el token conserva la cuenta y publica al volver',
+  async (cut) => {
+    const d = await liveJob();
+    const job = await d.enqueue();
+    d.calls.cut = cut;
+    await job.run();
+    expect(await job.detail()).toMatchObject({
+      status: 'retry_scheduled',
+      errorCode: 'refresh_postponed',
+      attempts: [{ outcome: 'failed', dispatchStartedAt: null }],
+    });
+    expect((await rest(d.key, 'accounts/' + d.accountId)).json().status).toBe(
+      'active',
+    );
+    expect(d.calls.tokens).toBe(1);
+    d.calls.cut = '';
+    await job.resume();
+    expect(await job.detail()).toMatchObject({ status: 'published' });
+    expect(d.calls.tokens).toBe(2);
+    expect(d.calls.creates).toBe(1);
+  },
+);
+it('una identidad que ya no coincide pide reconectar aunque no se haya entregado el token', async () => {
+  const d = await liveJob();
+  const job = await d.enqueue();
+  d.calls.moved = true;
+  await job.run();
+  expect(await job.detail()).toMatchObject({
+    status: 'failed',
+    errorCode: 'account_reconnect_required',
+  });
+  expect(d.calls.tokens).toBe(1);
 });
 it('reconstruye la capacidad de imagen de una sesión antigua una sola vez sin canjear', async () => {
   const d = await liveJob(true);

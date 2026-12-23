@@ -4,7 +4,7 @@ import type {
   ConnectionAttempt,
 } from '@opencoredev/social-sdk/server';
 import type { DirectSdk } from './direct.module.js';
-import { allowBluesky, pinnedFetch } from './transport.js';
+import { allowBluesky, pinnedFetch, RequestNotSent } from './transport.js';
 import type {
   CreateInput,
   Result,
@@ -14,6 +14,9 @@ export type OAuthSession = BlueskyOAuthSession;
 const legacyScope = 'atproto repo:app.bsky.feed.post?action=create';
 const imageScope = 'blob:image/*';
 const scope = legacyScope + ' ' + imageScope;
+// El token de renovación no llegó a enviarse y sigue siendo válido.
+export class RefreshPostponed extends Error {}
+
 export class BlueskyClient {
   readonly redirectUri: string;
   constructor(
@@ -144,12 +147,29 @@ export class BlueskyClient {
     return session;
   }
   async refresh(session: OAuthSession) {
-    const fresh = await this.sdk.oauth.refreshBlueskyOAuthSession(
-      session,
-      this.options(
-        session.clientId === this.options().clientId ? scope : legacyScope,
-      ),
-    );
+    let exchanged = false;
+    // Las consultas previas usan GET. El primer POST entrega el token de renovación.
+    const observed: typeof fetch = async (input, init) => {
+      const before = exchanged;
+      exchanged ||= init?.method === 'POST';
+      try {
+        return await this.transport(input, init);
+      } catch (error) {
+        if (error instanceof RequestNotSent) exchanged = before;
+        throw error;
+      }
+    };
+    const fresh = await this.sdk.oauth
+      .refreshBlueskyOAuthSession(session, {
+        ...this.options(
+          session.clientId === this.options().clientId ? scope : legacyScope,
+        ),
+        fetch: observed,
+      })
+      .catch((error: unknown) => {
+        if (exchanged || identityRejected(error)) throw error;
+        throw new RefreshPostponed('Refresh not sent', { cause: error });
+      });
     if (!fresh.scopes.includes(scope.split(' ')[1]!))
       throw new Error('Missing scope');
     return fresh;
@@ -245,6 +265,15 @@ export class BlueskyClient {
     const uri = result.post.postId;
     return confirmed(did, uri, result.post.native?.cid);
   }
+}
+
+// La cuenta ya no pertenece al servidor que emitió el permiso.
+function identityRejected(error: unknown) {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'unauthorized' || error.code === 'reconnect_required')
+  );
 }
 
 function failedOutcome(

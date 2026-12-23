@@ -8,7 +8,11 @@ import { socialAccounts } from '../../../modules/workspaces/brands.schema.js';
 import { audit } from '../../../modules/identity/access.schema.js';
 import type { DatabaseService } from '../database.service.js';
 import { clock, type Tx } from '../access/directory.js';
-import type { BlueskyClient, OAuthSession } from '../../social-sdk/bluesky.js';
+import {
+  RefreshPostponed,
+  type BlueskyClient,
+  type OAuthSession,
+} from '../../social-sdk/bluesky.js';
 import { change, type Scope } from './session.js';
 
 export const binding = (b: Scope, id: string) =>
@@ -85,9 +89,11 @@ export class CredentialError extends Error {
       | 'account_reconnect_required'
       | 'credential_changed'
       | 'refresh_in_progress'
+      | 'refresh_postponed'
       | 'refresh_uncertain',
+    cause?: unknown,
   ) {
-    super(code);
+    super(code, { cause });
   }
 }
 export class TokenStore {
@@ -95,7 +101,7 @@ export class TokenStore {
     private db: DatabaseService,
     private client: BlueskyClient,
   ) {}
-  async restorePermissions(reportError: () => void) {
+  async restorePermissions(reportError: (error: unknown) => void) {
     let cursor: string | undefined;
     for (;;) {
       const rows: Row[] = await this.db.db
@@ -119,8 +125,8 @@ export class TokenStore {
             row.sealed,
             binding(row, row.accountId),
           );
-        } catch {
-          reportError();
+        } catch (error) {
+          reportError(error);
           continue;
         }
         await this.db.db
@@ -149,7 +155,7 @@ export class TokenStore {
       const next = await this.claim(b, id, refreshIfCurrent).catch(
         (error: unknown) => {
           if (error instanceof CredentialError) throw error;
-          throw new CredentialError('credential_read_failed');
+          throw new CredentialError('credential_read_failed', error);
         },
       );
       if (next.kind === 'wait') {
@@ -185,8 +191,8 @@ export class TokenStore {
       let session: OAuthSession;
       try {
         session = this.client.session(row.sealed, binding(b, id));
-      } catch {
-        throw new CredentialError('credential_unreadable');
+      } catch (error) {
+        throw new CredentialError('credential_unreadable', error);
       }
       if (!needsRefresh(row, session, now, refreshIfCurrent))
         return {
@@ -235,22 +241,44 @@ export class TokenStore {
           version: row.version + 1,
         });
       return { ...saved[0], session: fresh };
-    } catch {
-      return this.invalidateRotation(row.accountId, {
-        id: row.id,
-        version: row.version + 1,
-      });
+    } catch (error) {
+      if (error instanceof CredentialError) throw error;
+      if (error instanceof RefreshPostponed)
+        return this.release(row, lease, error);
+      return this.invalidateRotation(
+        row.accountId,
+        { id: row.id, version: row.version + 1 },
+        error,
+      );
     }
+  }
+  private async release(
+    row: Row,
+    lease: string,
+    cause: RefreshPostponed,
+  ): Promise<never> {
+    await this.db.db
+      .update(credentials)
+      .set({
+        version: sql`version+1`,
+        updatedAt: sql`clock_timestamp()`,
+        lease: null,
+        leaseUntil: null,
+      })
+      .where(and(eq(credentials.id, row.id), eq(credentials.lease, lease)));
+    throw new CredentialError('refresh_postponed', cause);
   }
   private async invalidateRotation(
     accountId: string,
     revision: Revision,
+    cause?: unknown,
   ): Promise<never> {
     const removed = await this.db.db.transaction((tx) =>
       revoke(tx, accountId, revision),
     );
     throw new CredentialError(
       removed ? 'refresh_uncertain' : 'credential_changed',
+      cause,
     );
   }
 }

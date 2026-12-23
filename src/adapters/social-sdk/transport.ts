@@ -18,6 +18,9 @@ export function allowBluesky(url: URL) {
   )
     throw new Error('Invalid OAuth origin');
 }
+// Ningún byte de la solicitud salió del proceso.
+export class RequestNotSent extends Error {}
+
 const blocked = new BlockList();
 for (const cidr of [
   '0.0.0.0/8',
@@ -42,13 +45,18 @@ export const pinnedFetch: typeof fetch = async (input, init) => {
   const req = new Request(input, init);
   const url = new URL(req.url);
   allowBluesky(url);
-  const ips = await lookup(url.hostname, { all: true, family: 4 });
+  const ips = await lookup(url.hostname, { all: true, family: 4 }).catch(
+    (error: unknown) => {
+      throw new RequestNotSent('Address lookup failed', { cause: error });
+    },
+  );
   if (!ips.length || ips.some(({ address }) => blocked.check(address)))
-    throw new Error('Invalid OAuth address');
+    throw new RequestNotSent('Invalid OAuth address');
   const body = req.body ? Buffer.from(await req.arrayBuffer()) : undefined;
   const signal = AbortSignal.any([req.signal, AbortSignal.timeout(10000)]);
   // El socket usa la IP validada. TLS verifica el nombre original.
   return new Promise<Response>((resolve, reject) => {
+    let connected = false;
     const outgoing = request(
       {
         hostname: ips[0]!.address,
@@ -90,7 +98,19 @@ export const pinnedFetch: typeof fetch = async (input, init) => {
         });
       },
     );
-    outgoing.on('error', reject);
+    // Node escribe la solicitud después de completar TLS.
+    outgoing.once('socket', (socket) =>
+      socket.once('secureConnect', () => {
+        connected = true;
+      }),
+    );
+    outgoing.on('error', (error) =>
+      reject(
+        connected
+          ? error
+          : new RequestNotSent('Connection failed', { cause: error }),
+      ),
+    );
     outgoing.end(body);
   });
 };
