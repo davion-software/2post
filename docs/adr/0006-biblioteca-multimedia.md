@@ -1,6 +1,6 @@
 # 0006. Biblioteca multimedia por marca
 
-Diseño para [REST y MCP](../TRD.md#64-imágenes). El MVP cubre imágenes y prepara la reutilización de archivos, las variantes y su coste. El video se incorpora después. Ningún flujo de esta decisión está disponible todavía en producción.
+Diseño para [REST y MCP](../TRD.md#64-imágenes). El MVP cubre imágenes y prepara la reutilización de archivos, las variantes y su coste. El video se incorpora después. Desde el 24 de diciembre de 2026 se puede [guardar, etiquetar y buscar imágenes](../references/P5.md#guardar-una-imagen-en-la-biblioteca) de una marca. Las copias entre marcas, las variantes y el almacenamiento de objetos siguen pendientes.
 
 ## Una imagen de Mamiro, tres usos
 

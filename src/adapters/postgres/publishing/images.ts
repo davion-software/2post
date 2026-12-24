@@ -1,4 +1,14 @@
-import { and, eq, or, sql, inArray, ne, getTableColumns } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  or,
+  sql,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  getTableColumns,
+} from 'drizzle-orm';
 import {
   images,
   imageUses,
@@ -11,10 +21,13 @@ import {
   type ImageInfo,
   type StoredImage,
   type MediaRef,
+  type PublishingCommand,
 } from '../../../modules/publishing/publishing.contracts.js';
 import type { Snapshot } from '../../../modules/publishing/domain/plan.js';
 import { missing } from '../../../modules/identity/application/access.js';
 import { clock, type Tx } from '../access/directory.js';
+import { checkVersion } from './accounts.js';
+import { readPage } from './pagination.js';
 import type { PreparedImage } from '../../prepare-image.js';
 import {
   change,
@@ -40,6 +53,9 @@ export const erased = {
   altText: null,
   sourceHost: null,
   sourceSha256: null,
+  savedAt: null,
+  name: null,
+  tags: [],
   reducedPayload: null,
   reducedBytes: null,
   reducedWidth: null,
@@ -157,34 +173,38 @@ export async function finishImage(
   if (!row) fail('media_not_ready', 409);
   await move(s.tx, row, -row.bytes, row.bytes, s.now);
   await event(s, b, 'media.ready', id);
-  return describe(s.tx, row, s.now);
+  return describeOne(s.tx, row, s.now);
 }
-async function retention(tx: Tx, row: Asset, now: Date) {
-  const {
-    rows: [r],
-  } = await tx.execute<{
+async function retention(tx: Tx, rows: Asset[], now: Date) {
+  const ids = rows.map((row) => row.id);
+  const uses = await tx.execute<{
+    id: string;
     draft: boolean;
     approval: boolean;
     active: boolean;
     last: Date | null;
   }>(sql`
- select bool_or(u.post_id is not null) draft,
+ select u.media_id id, bool_or(u.post_id is not null) draft,
  bool_or(a.status='pending' and a.expires_at>${now}) approval,
  bool_or(p.status in ('scheduled','queued','publishing','retry_scheduled','unknown')) active,
  max(p.updated_at) as last
  from media_uses u left join approval_requests a on a.id=u.approval_id left join publications p on p.id=u.publication_id
- where u.media_id=${row.id}`);
-  if (!r) throw new Error('Missing aggregate');
-  const reasons: string[] = [];
-  if (r.draft) reasons.push('post');
-  if (r.approval) reasons.push('approval');
-  if (r.active) reasons.push('publication');
-  const last = r.last ? +new Date(r.last) + 90 * day : 0;
-  const expiresAt = reasons.length
-    ? null
-    : new Date(Math.max(last, +row.expiresAt));
-  if (last > +now && !r.active) reasons.push('history');
-  return { expiresAt, retentionReasons: reasons };
+ where ${inArray(sql`u.media_id`, ids)} group by u.media_id`);
+  const used = new Map(uses.rows.map((r) => [r.id, r]));
+  return rows.map((row) => {
+    const r = used.get(row.id);
+    const reasons: string[] = [];
+    if (row.savedAt) reasons.push('library');
+    if (r?.draft) reasons.push('post');
+    if (r?.approval) reasons.push('approval');
+    if (r?.active) reasons.push('publication');
+    const last = r?.last ? +new Date(r.last) + 90 * day : 0;
+    const expiresAt = reasons.length
+      ? null
+      : new Date(Math.max(last, +row.expiresAt));
+    if (last > +now && !r?.active) reasons.push('history');
+    return { expiresAt, retentionReasons: reasons };
+  });
 }
 function reducedCopy(row: Asset): StoredImage['reduced'] {
   const { reducedBytes: bytes, reducedSha256: sha256 } = row;
@@ -192,7 +212,16 @@ function reducedCopy(row: Asset): StoredImage['reduced'] {
   if (!bytes || !width || !height || !sha256) return undefined;
   return { bytes, width, height, sha256 };
 }
-async function describe(tx: Tx, row: Asset, now: Date) {
+async function describe(tx: Tx, rows: Asset[], now: Date) {
+  if (!rows.length) return [];
+  const kept = await retention(tx, rows, now);
+  return rows.map((row, i) => ({ ...view(row), ...kept[i]! }));
+}
+async function describeOne(tx: Tx, row: Asset, now: Date) {
+  const [item] = await describe(tx, [row], now);
+  return item!;
+}
+function view(row: Asset) {
   const {
     id,
     createdAt: _created,
@@ -200,6 +229,8 @@ async function describe(tx: Tx, row: Asset, now: Date) {
     altText,
     sourceHost: _host,
     sourceSha256: _source,
+    savedAt,
+    name,
     originalWidth,
     originalHeight,
     reducedBytes: _bytes,
@@ -213,14 +244,14 @@ async function describe(tx: Tx, row: Asset, now: Date) {
     mediaId: id,
     altText: altText ?? undefined,
     type: 'image',
-    saved: false,
+    saved: !!savedAt,
+    name: name ?? undefined,
     metadataStripped: true,
     resizedFrom:
       originalWidth && originalHeight
         ? { width: originalWidth, height: originalHeight }
         : undefined,
     reduced: reducedCopy(row),
-    ...(await retention(tx, row, now)),
   };
 }
 export async function getImage(s: Session, id: string) {
@@ -238,7 +269,77 @@ export async function getImage(s: Session, id: string) {
   const b = scopeFor(s, row.brandId);
   need(s, b, 'posts:read');
   if (row.status !== 'ready') fail('media_not_ready', 409);
-  return describe(s.tx, row, s.now);
+  return describeOne(s.tx, row, s.now);
+}
+// Compara sin mayúsculas ni tildes.
+const folded = (value: unknown) =>
+  sql`regexp_replace(lower(normalize(${value},NFD)),'[\\u0300-\\u036f]','','g')`;
+export async function listImages(
+  s: Session,
+  c: PublishingCommand<'list_media'>,
+) {
+  const { brandId, saved = true, q, tag, mimeType } = c.body;
+  const b = scopeFor(s, brandId);
+  need(s, b, 'posts:read');
+  const where = and(
+    scoped(b),
+    eq(images.status, 'ready'),
+    saved ? isNotNull(images.savedAt) : isNull(images.savedAt),
+    q
+      ? sql`strpos(${folded(images.name)},${folded(sql`${q}::text`)})>0`
+      : undefined,
+    tag ? sql`${tag}=any(${images.tags})` : undefined,
+    mimeType ? eq(images.mimeType, mimeType) : undefined,
+  );
+  const page = await readPage(s, c, images, where, (condition, order, limit) =>
+    s.tx
+      .select(metadata)
+      .from(images)
+      .where(condition)
+      .orderBy(...order)
+      .limit(limit),
+  );
+  return { ...page, data: await describe(s.tx, page.data, s.now) };
+}
+export async function updateImage(
+  s: Session,
+  c: PublishingCommand<'update_media'>,
+) {
+  const [row] = await s.tx
+    .select(metadata)
+    .from(images)
+    .where(
+      and(
+        eq(images.id, c.params.mediaId!),
+        eq(images.environment, s.data.actor.environment),
+        ne(images.status, 'deleted'),
+      ),
+    )
+    .for('update');
+  if (!row) missing();
+  const b = scopeFor(s, row.brandId);
+  need(s, b, 'posts:write');
+  if (row.status !== 'ready') fail('media_not_ready', 409);
+  checkVersion(c, row.version);
+  const { saved, name, tags } = c.body;
+  if (saved === undefined && name === undefined && !tags)
+    fail('invalid_request');
+  const [updated] = await s.tx
+    .update(images)
+    .set({
+      ...change(s.now),
+      name,
+      tags: tags && [...new Set(tags)],
+      ...(saved && !row.savedAt ? { savedAt: s.now } : {}),
+      // Al retirarla vuelve a ser temporal, con el plazo completo.
+      ...(saved === false && row.savedAt
+        ? { savedAt: null, expiresAt: new Date(+s.now + 7 * day) }
+        : {}),
+    })
+    .where(eq(images.id, row.id))
+    .returning(metadata);
+  await event(s, b, c.op, row.id);
+  return describeOne(s.tx, updated!, s.now);
 }
 export async function lookupImages(s: Session, b: Scope, refs: MediaRef[]) {
   const ids = [...new Set(refs.map((r) => r.mediaId))];
@@ -385,6 +486,7 @@ export async function collectImages(
       and(
         eq(images.environment, environment),
         ne(images.status, 'deleted'),
+        isNull(images.savedAt),
         sql`expires_at<=${now} and exists (select 1 from brands where id=media_assets.brand_id and status='active' for share)`,
       ),
     )
@@ -396,7 +498,8 @@ export async function collectImages(
       await discardReservation(tx, row.id);
       continue;
     }
-    const { expiresAt } = await retention(tx, row, now);
+    const [kept] = await retention(tx, [row], now);
+    const expiresAt = kept!.expiresAt;
     if (!expiresAt || expiresAt > now) {
       await tx
         .update(images)

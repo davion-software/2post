@@ -3,7 +3,13 @@ import { transferRequest } from './transfer.js';
 import { feed } from './events.js';
 import { webhookTransport } from '../../webhook-transport.js';
 import { webhooks } from './webhooks.js';
-import { getImage, finishImage, reserveImage } from './images.js';
+import {
+  getImage,
+  finishImage,
+  listImages,
+  reserveImage,
+  updateImage,
+} from './images.js';
 import { ImageSlots } from '../../image-slots.js';
 import {
   decodeImage,
@@ -152,6 +158,10 @@ async function executeRoute(
       return webhooks(s, c);
     case 'get_media':
       return getImage(s, c.params.mediaId!);
+    case 'list_media':
+      return listImages(s, c);
+    case 'update_media':
+      return updateImage(s, c);
   }
   if ('brandId' in c.body && c.body.brandId) scopeFor(s, c.body.brandId);
   switch (c.op) {
@@ -469,6 +479,8 @@ function checkPilot(view: Authority, command: PublishingRequest) {
       'disconnect_account',
       'get_account',
       'get_media',
+      'list_media',
+      'update_media',
     ].includes(command.op)
   )
     missing();

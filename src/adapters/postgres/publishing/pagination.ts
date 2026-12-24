@@ -38,6 +38,7 @@ export function permittedAccounts(s: Session, publications = false) {
 
 type PageCommand = PublishingCommand<
   | 'list_posts'
+  | 'list_media'
   | 'list_publications'
   | 'get_publication'
   | 'list_approvals'

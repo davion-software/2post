@@ -75,6 +75,8 @@ export function restCommand(req: FastifyRequest): PublishingRequest {
           .record(z.string(), z.unknown())
           .parse(req.body === undefined ? {} : req.body);
   if (query.limit !== undefined) body.limit = Number(query.limit);
+  if (query.saved === 'true' || query.saved === 'false')
+    body.saved = query.saved === 'true';
   const { idempotencyKey, expectedVersion } = requestHeaders(req, op);
   return { op, params, body, idempotencyKey, expectedVersion };
 }
@@ -82,6 +84,8 @@ const tools: Operation[] = [
   'upload_image',
   'import_image',
   'get_media',
+  'list_media',
+  'update_media',
   'list_events',
   'get_event',
   'list_networks',
@@ -284,6 +288,8 @@ function supportsOperation(op: Operation, v: DirectoryView) {
       'create_connect_link',
       'get_connect_session',
       'get_media',
+      'list_media',
+      'update_media',
       'upload_image',
       'import_image',
       'list_events',

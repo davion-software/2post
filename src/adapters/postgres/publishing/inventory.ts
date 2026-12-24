@@ -193,8 +193,8 @@ async function copyAssets(tx: Tx, b: Scope, data: Items, refs: Ids) {
   for (const m of data.media) {
     const id = refs.local(m.id);
     const result =
-      await tx.execute(sql`insert into media_assets(id,workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,expires_at)
- select ${id},${b.workspaceId},environment,${b.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,
+      await tx.execute(sql`insert into media_assets(id,workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,saved_at,name,tags,expires_at)
+ select ${id},${b.workspaceId},environment,${b.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,saved_at,name,tags,
  greatest(expires_at,clock_timestamp()+interval '7 days',(select max(p.updated_at)+interval '90 days' from media_uses u join publications p on p.id=u.publication_id where u.media_id=${m.id}))
  from media_assets where id=${m.id} and status='ready' and sha256=${m.sha256}`);
     if (!result.rowCount) fail('transfer_changed', 409);

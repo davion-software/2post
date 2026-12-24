@@ -134,6 +134,10 @@ function nextStep(op: Operation, data: Payload) {
       : 'Pendiente de aprobación humana.';
   if (['publish', 'publish_post', 'schedule_post'].includes(op))
     return 'Solicitud aceptada. Falta la confirmación de cada red.';
+  if (op === 'update_media')
+    return data.saved
+      ? 'Imagen guardada en la biblioteca.'
+      : 'Imagen temporal. Caduca si no se usa.';
   if (op === 'create_post' || op === 'update_post') return 'Borrador guardado.';
   return '';
 }

@@ -331,6 +331,17 @@ it('congela la marca, reanuda la copia y entrega solo inventario e historial sin
     payload: await sourcePhoto(),
   });
   const mediaId = upload.json().mediaId as string;
+  const library = { saved: true, name: 'Lanzamiento', tags: ['campaña'] };
+  const kept = await local.app.inject({
+    method: 'PATCH',
+    url: '/v1/media/' + mediaId,
+    headers: {
+      authorization: 'Bearer ' + d.key,
+      'if-match': '"' + upload.json().version + '"',
+    },
+    payload: library,
+  });
+  expect(kept.statusCode, kept.body).toBe(200);
   const pending = await rest(d.key, 'publish', {
     ...d.input,
     content: { text: 'Por revisar', media: [{ mediaId }] },
@@ -419,6 +430,13 @@ it('congela la marca, reanuda la copia y entrega solo inventario e historial sin
     (await rest(client, 'media/' + draft.content.media[0].mediaId)).json()
       .sha256,
   ).toBe(upload.json().sha256);
+  const copied = await rest(client, 'media?brandId=' + destinationId);
+  expect(copied.json().data).toEqual([
+    expect.objectContaining({
+      ...library,
+      mediaId: draft.content.media[0].mediaId,
+    }),
+  ]);
   expect(
     (await rest(client, 'publications?brandId=' + destinationId)).json().data,
   ).toHaveLength(0);

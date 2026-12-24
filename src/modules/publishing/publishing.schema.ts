@@ -683,6 +683,10 @@ export const images = pgTable(
     // Solo el dominio y la huella. La URL completa puede estar firmada.
     sourceHost: text('source_host'),
     sourceSha256: text('source_sha256'),
+    // Presente solo mientras la imagen está guardada en la biblioteca.
+    savedAt: date('saved_at'),
+    name: text('name'),
+    tags: text('tags').array().notNull().default([]),
     payload: privateBytes('payload'),
     originalWidth: integer('original_width'),
     originalHeight: integer('original_height'),
@@ -698,6 +702,13 @@ export const images = pgTable(
     index('media_collection')
       .on(t.environment, t.expiresAt)
       .where(sql`status<>'deleted'`),
+    index('media_cursor')
+      .on(
+        t.brandId,
+        sql`date_trunc('milliseconds', ${t.createdAt} at time zone 'UTC')`,
+        t.id,
+      )
+      .where(sql`status='ready'`),
     check(
       'media_type',
       sql`mime_type in ('image/jpeg','image/png','image/webp') and bytes between 1 and 5242880 and width>0 and height>0 and width::bigint*height<=40000000 and (alt_text is null or length(alt_text)<=1000)`,
@@ -709,6 +720,10 @@ export const images = pgTable(
     check(
       'media_source',
       sql`num_nonnulls(source_host,source_sha256) in (0,2) and (source_host is null or (length(source_host) between 1 and 255 and source_sha256 ~ '^[a-f0-9]{64}$'))`,
+    ),
+    check(
+      'media_library',
+      sql`(name is null or length(name) between 1 and 120) and cardinality(tags)<=20 and (status='ready' or (saved_at is null and name is null and tags='{}'))`,
     ),
     check(
       'media_original',

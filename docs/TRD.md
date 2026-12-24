@@ -311,7 +311,7 @@ El [modelo de archivos](adr/0006-biblioteca-multimedia.md) mantiene el almacenam
 | REST | MCP | Contrato |
 |---|---|---|
 | `GET /v1/media/:id` | `get_media` | Metadatos, conservación, `expiresAt` si se conoce y motivos de retención sin identificar destinos ocultos |
-| `GET /v1/media?brandId=…` | `list_media` | Biblioteca por defecto. Filtros `saved`, `q`, `tag`, `type`, `cursor` y `limit`. Usar `saved=false` para temporales |
+| `GET /v1/media?brandId=…` | `list_media` | Biblioteca por defecto. Filtros `saved`, `q`, `tag`, `mimeType`, `cursor` y `limit`. Usar `saved=false` para temporales |
 | `PATCH /v1/media/:id` | `update_media` | `{saved?, name?, tags?}` con `If-Match` o `expectedVersion`. Se modifica solo lo indicado. La versión editorial es independiente de los bytes |
 | `POST /v1/media/:id/copies` | `copy_media` | `{destinationBrandId, includeSources?}` con clave idempotente. Devuelve el nuevo `mediaId`, IDs locales de orígenes incluidos y bytes añadidos |
 

@@ -36,6 +36,15 @@ const altText = z
   .optional();
 export const mimeTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
 const mimeType = z.enum(mimeTypes);
+const label = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((v) => !/[\p{Cc}\ud800-\udfff]/u.test(v));
+const imageName = label(120);
+const imageTag = label(40).toLowerCase();
 const mediaRef = z.strictObject({ mediaId: id, altText });
 export type MediaRef = z.infer<typeof mediaRef>;
 export type ImageInfo = {
@@ -345,6 +354,33 @@ export const endpoints = {
     scope: 'posts:read',
     schema: empty,
     description: 'Consulta el tamaño, hash y retención de una imagen.',
+  },
+  list_media: {
+    method: 'GET',
+    path: 'media',
+    scope: 'posts:read',
+    schema: z.strictObject({
+      brandId: id,
+      saved: z.boolean().optional(),
+      q: imageName.optional(),
+      tag: imageTag.optional(),
+      mimeType: mimeType.optional(),
+      ...navigation,
+    }),
+    description:
+      'Lista la biblioteca de imágenes de una marca, de la más reciente a la más antigua. q busca en el nombre sin distinguir mayúsculas ni tildes. Usa saved=false para ver las temporales, que caducan.',
+  },
+  update_media: {
+    method: 'PATCH',
+    path: 'media/:mediaId',
+    scope: 'posts:write',
+    schema: z.strictObject({
+      saved: z.boolean().optional(),
+      name: imageName.nullable().optional(),
+      tags: z.array(imageTag).max(20).optional(),
+    }),
+    description:
+      'Guarda una imagen en la biblioteca con saved=true para que no caduque, o la retira con saved=false. Cambia también su nombre y etiquetas. tags sustituye la lista completa. No modifica la imagen ni los envíos que la usan.',
   },
   list_networks: {
     method: 'GET',
@@ -852,7 +888,10 @@ const imageSchema = imageInfo.extend({
   environment: z.enum(['test', 'live']),
   type: z.literal('image'),
   status: z.literal('ready'),
-  saved: z.literal(false),
+  saved: z.boolean(),
+  name: z.string().optional(),
+  // Los recibos anteriores a la biblioteca no las incluyen.
+  tags: z.array(z.string()).default([]),
   version,
   metadataStripped: z.literal(true),
   resizedFrom: z.strictObject({ width: version, height: version }).optional(),
@@ -953,6 +992,8 @@ export const results: Record<Operation, z.ZodObject> = {
   upload_image: imageSchema,
   import_image: imageSchema,
   get_media: imageSchema,
+  list_media: z.strictObject({ data: z.array(imageSchema), nextCursor }),
+  update_media: imageSchema,
   list_networks: z.strictObject({
     data: z.array(
       z.looseObject({
