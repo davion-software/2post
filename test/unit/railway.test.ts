@@ -54,6 +54,7 @@ it('concede el cierre ordenado y recupera los procesos', async () => {
         BLUESKY_ENABLED: { value: 'false' },
         API_KEY_PEPPER: { type: 'preserve' },
         PUBLIC_ORIGIN: { type: 'preserve' },
+        SENTRY_DSN: { type: 'preserve' },
       },
     });
 });

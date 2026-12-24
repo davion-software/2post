@@ -21,7 +21,7 @@ El [ADR 0013](adr/0013-ejecucion-durable.md) detalla la entrega mediante pg-boss
 
 ## Compartir infraestructura
 
-El pool PostgreSQL, migraciones y futuros jobs o almacenamiento común viven en `src/adapters/`. Configuración y logs viven en `src/config/` y `src/observability/`. `src/application/ports/database-probe.ts` contiene el puerto compartido de disponibilidad.
+El pool PostgreSQL, migraciones y futuros jobs o almacenamiento común viven en `src/adapters/`. Configuración y logs viven en `src/config/` y `src/observability/`. Solo `src/observability/sentry.ts` usa el SDK de Sentry, según el [ADR 0025](adr/0025-errores-en-sentry.md). `src/application/ports/database-probe.ts` contiene el puerto compartido de disponibilidad.
 
 `src/bootstrap/`, `src/entrypoints/` y los módulos raíz hacen la composición entre funcionalidades e infraestructura. Los contratos de negocio no publican tipos del ORM, Nest ni SDKs externos.
 

@@ -210,3 +210,23 @@ it('aplica los límites de Railway a cualquier proyecto y separa al migrador', (
   expect(() => migrationDatabase(production)).toThrow('DATABASE_URL');
   expect(migrationDatabase({ DATABASE_URL: databaseUrl })).toBe(databaseUrl);
 });
+
+it('admite solo un DSN público de Sentry y no muestra el rechazado', () => {
+  const dsn = 'https://abc123@o1.ingest.us.sentry.io/456';
+  expect(
+    loadConfig({ DATABASE_URL: databaseUrl, SENTRY_DSN: dsn }).values,
+  ).toMatchObject({ SENTRY_DSN: dsn });
+  for (const value of [
+    '',
+    'http://abc123@o1.ingest.us.sentry.io/456',
+    'https://abc123:clave@o1.ingest.us.sentry.io/456',
+    'https://o1.ingest.us.sentry.io/456',
+    'https://abc123@o1.ingest.us.sentry.io/proyecto',
+    'https://abc123@o1.ingest.us.sentry.io/456?clave=1',
+    'https://abc123@localhost/456',
+    'https://abc123@127.0.0.1/456',
+  ])
+    expect(() =>
+      loadConfig({ DATABASE_URL: databaseUrl, SENTRY_DSN: value }),
+    ).toThrow(/^Invalid configuration: SENTRY_DSN$/);
+});

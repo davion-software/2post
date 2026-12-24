@@ -28,7 +28,7 @@ La [migración 0014](db/migrations/0014_editorial_cursors.sql) añade cinco índ
 
 ## Producción
 
-[C1](docs/references/C1.md) prepara una imagen para API, worker y migraciones. Desde el host, `bash scripts/check-production.sh` la comprueba en una red Docker aislada. El piloto real se alojará en Railway, según el [ADR 0022](docs/adr/0022-railway-para-el-piloto.md). Faltan las copias externas, la custodia de claves y las alertas. [C2](docs/references/C2.md) y [C2.1](docs/references/C2.1.md) conservan el diseño alternativo en AWS.
+[C1](docs/references/C1.md) prepara una imagen para API, worker y migraciones. Desde el host, `bash scripts/check-production.sh` la comprueba en una red Docker aislada. El piloto real se alojará en Railway, según el [ADR 0022](docs/adr/0022-railway-para-el-piloto.md). Los fallos inesperados pueden enviarse a Sentry, según el [ADR 0025](docs/adr/0025-errores-en-sentry.md). Faltan las copias externas, la custodia de claves y una alerta externa si el servicio deja de responder. [C2](docs/references/C2.md) y [C2.1](docs/references/C2.1.md) conservan el diseño alternativo en AWS.
 
 ## Iniciar con Docker Compose
 

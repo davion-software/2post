@@ -23,7 +23,7 @@ export const { createWorkerApplication } = requireCompiled(
 export const { DatabaseService } = requireCompiled(
   '../../dist/adapters/postgres/database.service.js',
 ) as typeof import('../../dist/adapters/postgres/database.service.js');
-export const { runMigrations } = requireCompiled(
+export const { runMigrations, prepareQueueSchema } = requireCompiled(
   '../../dist/adapters/postgres/migrate.js',
 ) as typeof import('../../dist/adapters/postgres/migrate.js');
 export const { loadConfig } = requireCompiled(
@@ -104,3 +104,7 @@ export const directoryClock = requireCompiled(
 export const { expireReviews } = requireCompiled(
   '../../dist/adapters/postgres/publishing/approvals.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/approvals.js');
+export const { initSentry, captureFailure, captureAlert, flushSentry } =
+  requireCompiled(
+    '../../dist/observability/sentry.js',
+  ) as typeof import('../../dist/observability/sentry.js');

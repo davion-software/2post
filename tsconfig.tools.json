@@ -8,5 +8,11 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["test/**/*.ts", "*.config.ts", "*.config.mts", "db/schema.ts"]
+  "include": [
+    "test/**/*.ts",
+    "test/**/*.mts",
+    "*.config.ts",
+    "*.config.mts",
+    "db/schema.ts"
+  ]
 }

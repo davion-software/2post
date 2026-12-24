@@ -24,12 +24,18 @@ import { command } from './commands.js';
 function reject(reply: FastifyReply, cause: unknown, logger: ContextLog) {
   const error = publicError(cause);
   const { status } = error;
-  if (status === 503) logger.failure(reply.request.id, cause);
+  if (status === 503) logger.failure(cause, failedRequest(reply.request));
   const retryAfter = error.details?.retryAfter;
   if (typeof retryAfter === 'number') reply.header('retry-after', retryAfter);
   if (status === 429) rateHeaders(reply, error);
   if (status === 401) reply.header('www-authenticate', 'Bearer');
   return reply.status(status).send(failure(error, reply.request.id));
+}
+type FailedRequest = { requestId: string; route?: string; method: string };
+// Solo el patrón de ruta. La URL puede contener datos del cliente.
+function failedRequest(request: FastifyRequest): FailedRequest {
+  const { id, method, routeOptions } = request;
+  return { requestId: id, method, route: routeOptions.url };
 }
 function setVersion(reply: FastifyReply, result: unknown) {
   if (typeof result === 'object' && result && 'version' in result)
@@ -69,7 +75,7 @@ export abstract class ContextLog {
     requestId: string,
     client: NonNullable<RequestContext['client']>,
   ): void;
-  abstract failure(requestId: string, cause: unknown): void;
+  abstract failure(cause: unknown, request: FailedRequest): void;
 }
 @Controller()
 export class ContextController {
@@ -117,7 +123,7 @@ export class ContextController {
           execute: (context, cmd) =>
             this.publishing.execute(context, cmd).catch((error: unknown) => {
               if (failure(error, request.id).error.type === 'internal')
-                this.logger.failure(request.id, error);
+                this.logger.failure(error, failedRequest(request));
               throw error;
             }),
         },

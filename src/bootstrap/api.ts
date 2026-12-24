@@ -13,6 +13,7 @@ import { ApiModule } from '../api.module.js';
 import { AppConfig, loadConfig } from '../config/environment.js';
 import { AppLogger } from '../observability/app-logger.js';
 import { httpDuration } from '../observability/metrics.js';
+import { captureFailure, initSentry } from '../observability/sentry.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -23,6 +24,7 @@ declare module 'fastify' {
 export async function createApiApplication(
   config: AppConfig = loadConfig(),
 ): Promise<NestFastifyApplication> {
+  initSentry(config, 'api');
   const logger = new AppLogger(config, 'api');
   const adapter = new FastifyAdapter({
     logger: false,
@@ -91,7 +93,11 @@ export async function createApiApplication(
     adapter,
     { logger, abortOnError: false },
   );
-  app.useGlobalFilters(new ApiErrors(adapter));
+  app.useGlobalFilters(
+    new ApiErrors(adapter, (cause, request) =>
+      captureFailure('Request failure', cause, request),
+    ),
+  );
   if (config.values.BLUESKY_ENABLED) {
     const metadata = app.get(BlueskyClient).metadata;
     if (!metadata) throw new Error('Missing Bluesky metadata');

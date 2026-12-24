@@ -2,6 +2,7 @@ import type { LoggerService } from '@nestjs/common';
 import pino, { type DestinationStream, type Logger } from 'pino';
 import type { AppConfig } from '../config/environment.js';
 import { describeError } from './describe-error.js';
+import { captureAlert, captureFailure, type FailureContext } from './sentry.js';
 
 type Failure =
   | 'Request failure'
@@ -65,10 +66,17 @@ export class AppLogger implements LoggerService {
       error ? { error: describeError(error) } : {},
       'Application error',
     );
+    // Nest también informa aquí de los fallos al cerrar y de los 500 inesperados.
+    if (error) captureFailure('Application error', error);
   }
 
-  failure(message: Failure, error: unknown, requestId?: string): void {
+  failure(
+    message: Failure,
+    error: unknown,
+    { requestId, ...request }: FailureContext = {},
+  ): void {
     this.logger.error({ requestId, error: describeError(error) }, message);
+    captureFailure(message, error, { requestId, ...request });
   }
 
   retention(deleted: Record<string, number>): void {
@@ -108,6 +116,7 @@ export class AppLogger implements LoggerService {
         ? 'warn'
         : 'info';
     this.logger[level]({ report, durationMs }, 'Pilot reliability');
+    if (level === 'error') captureAlert('early_dispatch', report.environment);
   }
   job(fields: {
     jobId: string;

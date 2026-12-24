@@ -145,7 +145,13 @@ export class WorkerService implements OnModuleDestroy {
           await Promise.all(
             jobs.map(async (job) => {
               if (job.data.environment !== environment) return;
-              const result = await executor.run(job.data, this.closing.signal);
+              const result = await executor
+                .run(job.data, this.closing.signal)
+                .catch((error: unknown) => {
+                  // pg-boss reintenta el trabajo sin informar del error.
+                  reportError(error);
+                  throw error;
+                });
               if (result)
                 this.logger.job({
                   ...result,

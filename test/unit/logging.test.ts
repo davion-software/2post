@@ -39,7 +39,7 @@ it('does not serialize raw exceptions into application logs', () => {
   logger.failure(
     'Request failure',
     new Error('password-secret', { cause: driver }),
-    'request-3',
+    { requestId: 'request-3' },
   );
   expect(JSON.parse(output.trim().split('\n').at(-1)!)).toMatchObject({
     msg: 'Request failure',

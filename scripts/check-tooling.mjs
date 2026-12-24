@@ -108,6 +108,7 @@ async function checkLintRules() {
     '@modelcontextprotocol/server',
     '@opencoredev/social-sdk',
     '@opentelemetry/api',
+    '@sentry/core',
     'fastify',
     'pg-boss',
   ]) {

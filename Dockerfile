@@ -10,6 +10,9 @@ COPY scripts/lib/runtime.mjs scripts/lib/runtime.mjs
 COPY scripts/clean-build.mjs scripts/clean-build.mjs
 COPY src/ src/
 RUN pnpm build
+# Enlaza cada archivo con su sourcemap. No usa red ni token. Los mapas no llegan a la imagen final.
+RUN SENTRY_CLI_NO_TELEMETRY=1 SENTRY_CLI_NO_UPDATE_CHECK=1 pnpm exec sentry sourcemap inject dist \
+  && find dist -name '*.js.map' -delete
 
 FROM dependencies AS runtime-deps
 RUN pnpm install --prod --frozen-lockfile
@@ -23,7 +26,8 @@ ENV MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=4194304
 COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY db/migrations/ db/migrations/
-COPY package.json ./
+# El despliegue añade .twopost-release con el commit. Es opcional.
+COPY package.json .twopost-release* ./
 USER node
 EXPOSE 8080
 CMD ["node","dist/entrypoints/api.js"]

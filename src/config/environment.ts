@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+const publicHost = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const publicOrigin = z.string().refine((value) => {
   if (!URL.canParse(value)) return false;
   const url = new URL(value);
@@ -8,9 +9,18 @@ const publicOrigin = z.string().refine((value) => {
     url.origin === value &&
     url.hostname.length <= 253 &&
     !url.hostname.endsWith('.localhost') &&
-    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(
-      url.hostname,
-    )
+    publicHost.test(url.hostname)
+  );
+});
+
+// Los DSN antiguos incluían una clave secreta como contraseña. No se admiten.
+const sentryDsn = z.string().refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    /^https:\/\/[a-zA-Z0-9]+@[a-z0-9.-]+\/\d+$/.test(value) &&
+    publicHost.test(url.hostname) &&
+    !url.hostname.endsWith('.localhost')
   );
 });
 
@@ -79,6 +89,7 @@ const environmentSchema = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
+  SENTRY_DSN: sentryDsn.optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])

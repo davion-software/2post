@@ -26,8 +26,8 @@ export class IdentityModule {
           inject: [AppLogger],
           useFactory: (logger: AppLogger): ContextLog => ({
             mcp: logger.mcp.bind(logger),
-            failure: (requestId, cause) =>
-              logger.failure('Request failure', cause, requestId),
+            failure: (cause, request) =>
+              logger.failure('Request failure', cause, request),
           }),
         },
         {

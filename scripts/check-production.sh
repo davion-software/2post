@@ -56,7 +56,8 @@ DROP TABLE public.future_table, pgboss.future_table;
 SQL
 export API_KEY_PEPPER="$(node -p 'crypto.randomBytes(32).toString("hex")')"
 settings=(--network "$prefix" -e API_KEY_PEPPER -e PORT=8091 \
-  -e PUBLIC_ORIGIN=https://api.example.test -e "TWOPOST_STAGE=$profile")
+  -e PUBLIC_ORIGIN=https://api.example.test -e "TWOPOST_STAGE=$profile" \
+  -e SENTRY_DSN=https://abc123@sentry.example.test/1)
 if [[ $profile == staging ]]; then
   settings+=(-e RAILWAY_PROJECT_NAME=2post -e RAILWAY_ENVIRONMENT_NAME=staging --cpus=0.1 --memory=256m --memory-swap=256m -e DATABASE_POOL_MAX=4 -e BLUESKY_ENABLED=false)
 else
@@ -84,7 +85,9 @@ function get(path,headers={}) {
 }
 (async()=>{
   assert.notEqual(process.getuid(),0);
-  for(const name of ['.env','src','test','.git','node_modules/typescript']) assert(!fs.existsSync(name));
+  for(const name of ['.env','src','test','.git','node_modules/typescript','node_modules/@sentry/cli']) assert(!fs.existsSync(name));
+  assert(!fs.readdirSync('dist',{recursive:true}).some(name=>name.endsWith('.map')));
+  assert.match(fs.readFileSync('dist/entrypoints/'+process.argv[2]+'.js','utf8'),/^\/\/# debugId=/m);
   const staging=process.env.TWOPOST_STAGE==='staging';
   const attempts=staging?180:45;
   for(let i=0;i<attempts;i++){

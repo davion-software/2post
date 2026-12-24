@@ -47,6 +47,7 @@ export default defineRailway((context) => {
         DATABASE_URL: preserve(),
         API_KEY_PEPPER: preserve(),
         PUBLIC_ORIGIN: preserve(),
+        SENTRY_DSN: preserve(),
       },
     });
   }
