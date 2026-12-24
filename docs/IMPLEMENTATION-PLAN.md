@@ -177,7 +177,7 @@ Criterio de salida: una red verificada para texto, reconexión y errores, con ev
 
 ## 8. P5: incorporar imágenes y cerrar capacidades de la red
 
-**Estado del piloto.** El 16 de diciembre de 2026 se comprobó la reconexión con permiso para subir imágenes y una publicación pública con foto y texto alternativo en Bluesky. La [guía de P5](references/P5.md) recoge las pruebas de retención, aprobación y consumo. La importación por URL se añadió el 24 de diciembre de 2026. La biblioteca, con nombres, etiquetas y búsqueda, se añadió el mismo día. Las copias entre marcas y las variantes siguen en el alcance del MVP completo.
+**Estado del piloto.** El 16 de diciembre de 2026 se comprobó la reconexión con permiso para subir imágenes y una publicación pública con foto y texto alternativo en Bluesky. La [guía de P5](references/P5.md) recoge las pruebas de retención, aprobación y consumo. La importación por URL se añadió el 24 de diciembre de 2026. La biblioteca, con nombres, etiquetas y búsqueda, se añadió el mismo día. También se añadieron las copias entre marcas. Las variantes siguen en el alcance del MVP completo.
 
 Requisitos: MED de imágenes, COM-06, RET-01, PST-05/06, NET-02 y E2E-03/10. Depende de P2 y P4 para verificación live.
 

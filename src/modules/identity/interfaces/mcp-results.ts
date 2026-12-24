@@ -134,6 +134,8 @@ function nextStep(op: Operation, data: Payload) {
       : 'Pendiente de aprobación humana.';
   if (['publish', 'publish_post', 'schedule_post'].includes(op))
     return 'Solicitud aceptada. Falta la confirmación de cada red.';
+  if (op === 'copy_media')
+    return 'Copia temporal en la marca de destino. Usa su mediaId.';
   if (op === 'update_media')
     return data.saved
       ? 'Imagen guardada en la biblioteca.'

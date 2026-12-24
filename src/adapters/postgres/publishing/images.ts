@@ -24,7 +24,10 @@ import {
   type PublishingCommand,
 } from '../../../modules/publishing/publishing.contracts.js';
 import type { Snapshot } from '../../../modules/publishing/domain/plan.js';
-import { missing } from '../../../modules/identity/application/access.js';
+import {
+  denied,
+  missing,
+} from '../../../modules/identity/application/access.js';
 import { clock, type Tx } from '../access/directory.js';
 import { checkVersion } from './accounts.js';
 import { readPage } from './pagination.js';
@@ -34,6 +37,7 @@ import {
   need,
   scopeFor,
   event,
+  allowed,
   type Session,
   type Scope,
 } from './session.js';
@@ -174,6 +178,60 @@ export async function finishImage(
   await move(s.tx, row, -row.bytes, row.bytes, s.now);
   await event(s, b, 'media.ready', id);
   return describeOne(s.tx, row, s.now);
+}
+// Resuelve las dos marcas y comprueba el permiso en cada una. Sirve también para repetir un recibo,
+// aunque el origen ya se haya borrado.
+export async function copyScopes(
+  s: Session,
+  c: PublishingCommand<'copy_media'>,
+) {
+  const [row] = await s.tx
+    .select({ brandId: images.brandId })
+    .from(images)
+    .where(
+      and(
+        eq(images.id, c.params.mediaId!),
+        eq(images.environment, s.data.actor.environment),
+      ),
+    );
+  if (!row) missing();
+  const from = scopeFor(s, row.brandId);
+  for (const action of ['posts:read', 'media:export'])
+    if (!allowed(s, from, action)) denied(action);
+  const to = scopeFor(s, c.body.destinationBrandId);
+  need(s, to, 'posts:write');
+  if (from.brandId === to.brandId) fail('media_same_brand');
+  return { from, to };
+}
+export async function copyImage(
+  s: Session,
+  from: Scope,
+  to: Scope,
+  mediaId: string,
+) {
+  const source = and(scoped(from), eq(images.id, mediaId));
+  const [row] = await s.tx
+    .select(metadata)
+    .from(images)
+    .where(source)
+    .for('share');
+  if (!row || row.status === 'deleted') missing();
+  if (row.status !== 'ready') fail('media_not_ready', 409);
+  await space(s.tx, to, row.bytes);
+  // Los bytes no salen de PostgreSQL, que vuelve a comprobar la huella al insertarlos.
+  const inserted = await s.tx.execute<{
+    id: string;
+  }>(sql`insert into media_assets(workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,expires_at)
+ select ${to.workspaceId},environment,${to.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,${new Date(+s.now + 7 * day)}
+ from media_assets where id=${mediaId} returning id`);
+  const [copy] = await s.tx
+    .select(metadata)
+    .from(images)
+    .where(and(scoped(to), eq(images.id, inserted.rows[0]!.id)));
+  await move(s.tx, copy!, -row.bytes, row.bytes, s.now);
+  await event(s, from, 'media.exported', mediaId);
+  await event(s, to, 'media.copied', copy!.id);
+  return describeOne(s.tx, copy!, s.now);
 }
 async function retention(tx: Tx, rows: Asset[], now: Date) {
   const ids = rows.map((row) => row.id);

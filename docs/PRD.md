@@ -521,7 +521,7 @@ Las reglas siguientes describen la aceptación tras superar KEY-06 y APR. Si se 
 ### 8.1 Convenciones
 
 - Base `/v1`, JSON, `Authorization: Bearer 2p_<env>_...`.
-- Una escritura opera en un solo espacio. REST usa `X-Workspace-Id` y MCP el argumento `workspaceId`. Si hay varios espacios autorizados, omitir el selector devuelve `422 workspace_required`. Una credencial de un único espacio lo resuelve automáticamente. El selector se valida en cada solicitud y nunca cambia el contexto de la conexión.
+- Una escritura opera en un solo espacio. REST usa `X-Workspace-Id` y MCP el argumento `workspaceId`. Si hay varios espacios autorizados, omitir el selector devuelve `422 workspace_required`. Una credencial de un único espacio lo resuelve automáticamente. El selector se valida en cada solicitud y nunca cambia el contexto de la conexión. MED-11 es la excepción: la marca de destino determina el espacio donde se escribe y el selector es opcional.
 - Las consultas de listados editoriales sin selector reúnen solo los resultados autorizados. Cada elemento identifica workspace y marca. Las operaciones sobre un ID existente validan su ámbito y cualquier selector recibido.
 - IDs públicos como cadenas opacas. Conservar el valor completo recibido sin generar, analizar ni validar sus prefijos en el cliente.
 - Instantes normalizados a UTC en RFC 3339. Para programaciones se devuelve también la fecha original con offset y la zona de PUB-04.
@@ -630,7 +630,7 @@ Catálogo inicial de códigos (el TRD lo completa):
 | Ámbito | Códigos |
 |---|---|
 | Auth y permisos | `unauthenticated`, `api_key_revoked`, `api_key_expired`, `insufficient_scope`, `account_not_allowed_for_key`, `last_admin_key`, `draft_only` |
-| Validación | `validation_failed`, `content_invalid_for_network`, `media_invalid`, `media_not_ready`, `media_sources_required`, `media_too_large`, `media_not_found`, `media_url_not_allowed`, `media_fetch_failed`, `scheduled_at_invalid`, `time_zone_invalid`, `time_zone_offset_mismatch`, `scheduled_at_too_soon`, `duplicate_target` |
+| Validación | `validation_failed`, `content_invalid_for_network`, `media_invalid`, `media_not_ready`, `media_sources_required`, `media_too_large`, `media_not_found`, `media_same_brand`, `media_url_not_allowed`, `media_fetch_failed`, `scheduled_at_invalid`, `time_zone_invalid`, `time_zone_offset_mismatch`, `scheduled_at_too_soon`, `duplicate_target` |
 | Selección | `workspace_required`, `brand_required`, `brand_mismatch`, `invalid_cursor`, `account_unavailable`, `account_selection_required`, `account_not_found`, `account_not_active`, `network_unavailable`, `account_mismatch`, `account_type_unavailable`, `network_quota_exceeded` |
 | Conflictos | `precondition_required`, `precondition_failed`, `post_version_conflict`, `publication_already_active`, `already_published_to_account`, `publication_in_progress`, `publication_not_cancellable`, `publication_not_editable`, `publication_not_retryable`, `duplicate_risk_not_acknowledged`, `post_has_publications` |
 | Idempotencia | `idempotency_key_required`, `idempotency_key_reused`, `idempotency_request_in_progress` |

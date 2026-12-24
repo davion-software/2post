@@ -4,6 +4,8 @@ import { feed } from './events.js';
 import { webhookTransport } from '../../webhook-transport.js';
 import { webhooks } from './webhooks.js';
 import {
+  copyImage,
+  copyScopes,
   getImage,
   finishImage,
   listImages,
@@ -189,6 +191,7 @@ async function lockIntent(
   workspaceId: string,
   environment: Scope['environment'],
   key?: string,
+  otherId = workspaceId,
 ) {
   if (key) {
     const r = await tx.execute<{ locked: boolean }>(
@@ -196,7 +199,9 @@ async function lockIntent(
     );
     if (!r.rows[0]?.locked) fail('idempotency_request_in_progress', 409);
   }
-  await lockWorkspace(tx, workspaceId);
+  // En orden de ID, como las transferencias, para que dos operaciones cruzadas no se bloqueen.
+  for (const id of [...new Set([workspaceId, otherId])].sort())
+    await lockWorkspace(tx, id);
 }
 export class PostgresPublishing extends Publishing {
   private readonly keys: KeyMaterial;
@@ -308,6 +313,39 @@ export class PostgresPublishing extends Publishing {
       };
     });
   }
+  // Única escritura que toca dos espacios. El selector de la petición, si existe, es el de destino.
+  private async copyMedia(ctx: RequestContext, cmd: PublishingRequest) {
+    const c = checkCommand(cmd);
+    if (c.op !== 'copy_media') missing();
+    const status = endpoints.copy_media.status;
+    return this.database.db.transaction(async (tx) => {
+      const open = async () => {
+        const view = await this.access(tx, { ...ctx, workspaceId: undefined });
+        const s = await this.openSession(tx, view, ctx);
+        return { s, ...(await copyScopes(s, c)) };
+      };
+      const { s: first, from, to } = await open();
+      if (ctx.workspaceId && ctx.workspaceId !== to.workspaceId) missing();
+      await lockIntent(
+        tx,
+        to.workspaceId,
+        to.environment,
+        c.idempotencyKey,
+        from.workspaceId,
+      );
+      for (const id of new Set([from.workspaceId, to.workspaceId]))
+        await lockAuthority(tx, first.data.actor.apiKeyId, id);
+      // Con las marcas, la clave y los permisos fijos, se decide otra vez.
+      const { s } = await open();
+      const data = await once(s, to, c, status, () =>
+        copyImage(s, from, to, c.params.mediaId!),
+      );
+      return {
+        status,
+        data: results.copy_media.parse(JSON.parse(JSON.stringify(data))),
+      };
+    });
+  }
   async execute(ctx: RequestContext, command: PublishingInput) {
     const { initial, receiver } = await this.database.db.transaction(
       async (tx) => {
@@ -332,6 +370,7 @@ export class PostgresPublishing extends Publishing {
           initial,
         ),
       );
+    if (command.op === 'copy_media') return this.copyMedia(ctx, command);
     const execute = async (tx: Tx) => {
       const endpoint: Endpoint = endpoints[command.op];
       if (!this.clients.networks.length && command.op !== 'list_networks')

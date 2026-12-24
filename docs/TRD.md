@@ -317,6 +317,8 @@ El [modelo de archivos](adr/0006-biblioteca-multimedia.md) mantiene el almacenam
 
 Una copia comprueba MED-11 al iniciar, confirmar y repetir. La idempotencia pertenece al espacio de destino e incluye actor, origen, destino y opciones. Si hay una variante, exigir `includeSources: true` o responder `422 media_sources_required` con el tamaño total necesario. Preparar objetos privados independientes, comprobar sus hashes y hacer visible el conjunto en una transacción. Reescribir las referencias internas dentro de la marca receptora. Un fallo deja el conjunto invisible hasta su limpieza. La auditoría de cada parte queda en su ámbito.
 
+Mientras no existan variantes, la petición solo admite `destinationBrandId` y la respuesta tiene la forma de una carga. PostgreSQL copia los bytes y comprueba la huella dentro de una transacción, sin pasarlos por la API. Se bloquean los dos espacios en orden de ID antes de decidir los permisos. `includeSources` y los orígenes se añadirán con MED-09.
+
 Para cargas, copias y variantes, reservar bytes antes de consolidar objetos y volver a comprobar el tamaño preparado al confirmar. Las entradas sin tamaño fiable se procesan en un área temporal con límites independientes. Bajo bloqueo de la asignación, exigir `usedBytes + reservedBytes + additionalBytes <= limitBytes` para todo incremento. Pasar de reserva a ocupación una vez o liberar al fallar. El espacio ocupado se libera al confirmar la eliminación física. `GET /v1/me` y `whoami` devuelven `storage: {limitBytes, usedBytes, reservedBytes, availableBytes}` según COM-06. La disponibilidad mínima es cero.
 
 #### Variantes de imagen en el MVP completo

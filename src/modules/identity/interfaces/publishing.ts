@@ -86,6 +86,7 @@ const tools: Operation[] = [
   'get_media',
   'list_media',
   'update_media',
+  'copy_media',
   'list_events',
   'get_event',
   'list_networks',
@@ -178,6 +179,10 @@ function available(op: Operation, v: DirectoryView) {
   if (!supportsOperation(op, v)) return false;
   if (op === 'validate_post')
     return v.can('posts:read') || v.can('posts:write');
+  if (op === 'copy_media')
+    return ['posts:read', 'media:export', 'posts:write'].every((action) =>
+      v.can(action),
+    );
   if (op === 'withdraw_approval')
     return ['publish', 'schedule', 'reschedule', 'cancel', 'retry'].some(
       (action) => v.can(action),
@@ -228,6 +233,7 @@ export function registerPublishing(
               'create_post',
               'upload_image',
               'import_image',
+              'copy_media',
               'create_connect_link',
               'review_approval',
             ].includes(op),
@@ -290,6 +296,7 @@ function supportsOperation(op: Operation, v: DirectoryView) {
       'get_media',
       'list_media',
       'update_media',
+      'copy_media',
       'upload_image',
       'import_image',
       'list_events',

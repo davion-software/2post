@@ -382,6 +382,16 @@ export const endpoints = {
     description:
       'Guarda una imagen en la biblioteca con saved=true para que no caduque, o la retira con saved=false. Cambia también su nombre y etiquetas. tags sustituye la lista completa. No modifica la imagen ni los envíos que la usan.',
   },
+  copy_media: {
+    method: 'POST',
+    path: 'media/:mediaId/copies',
+    scope: 'media:export',
+    status: 201,
+    idempotent: true,
+    schema: z.strictObject({ destinationBrandId: id }),
+    description:
+      'Copia una imagen a otra marca del mismo entorno, incluso de otro espacio. Exige posts:read y media:export en la marca de origen y posts:write en la de destino. La copia tiene su propio mediaId, nace temporal, no lleva nombre ni etiquetas y ocupa almacenamiento en el espacio de destino. Dentro de la misma marca reutiliza el mediaId.',
+  },
   list_networks: {
     method: 'GET',
     path: 'networks',
@@ -994,6 +1004,7 @@ export const results: Record<Operation, z.ZodObject> = {
   get_media: imageSchema,
   list_media: z.strictObject({ data: z.array(imageSchema), nextCursor }),
   update_media: imageSchema,
+  copy_media: imageSchema,
   list_networks: z.strictObject({
     data: z.array(
       z.looseObject({
