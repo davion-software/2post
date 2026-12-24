@@ -59,6 +59,22 @@ const environmentSchema = z.object({
     .string()
     .regex(/^[\x21-\x7e]{8,256}$/)
     .optional(),
+  X_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  X_PILOT_ORIGIN: z
+    .string()
+    .regex(/^http:\/\/(?:127\.0\.0\.1|localhost):[1-9]\d{0,4}$/)
+    .optional(),
+  X_CLIENT_ID: z
+    .string()
+    .regex(/^[\w-]{8,128}$/)
+    .optional(),
+  X_CLIENT_SECRET: z
+    .string()
+    .regex(/^[\x21-\x7e]{8,256}$/)
+    .optional(),
   SOCIAL_CREDENTIAL_KEY: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -134,10 +150,13 @@ export function migrationDatabase(environment: Variables = process.env) {
   return result.data;
 }
 
-function checkLinkedIn(values: Environment) {
+// Redes con una aplicación registrada por el operador.
+function checkApp(values: Environment, network: 'LINKEDIN' | 'X') {
   const {
-    LINKEDIN_ENABLED: enabled,
-    LINKEDIN_PILOT_ORIGIN: origin,
+    [`${network}_ENABLED` as const]: enabled,
+    [`${network}_PILOT_ORIGIN` as const]: origin,
+    [`${network}_CLIENT_ID` as const]: id,
+    [`${network}_CLIENT_SECRET` as const]: secret,
     SOCIAL_CREDENTIAL_KEY: key,
     API_KEY_PEPPER: pepper,
     NODE_ENV,
@@ -145,13 +164,13 @@ function checkLinkedIn(values: Environment) {
     TWOPOST_STAGE,
   } = values;
   if (!enabled && !origin) return;
-  if (!values.LINKEDIN_CLIENT_ID || !values.LINKEDIN_CLIENT_SECRET)
-    throw invalid('LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET');
+  if (!id || !secret)
+    throw invalid(network + '_CLIENT_ID', network + '_CLIENT_SECRET');
   if (!key || !pepper || key === pepper) throw invalid('SOCIAL_CREDENTIAL_KEY');
   if (enabled && (!PUBLIC_ORIGIN || TWOPOST_STAGE !== 'production'))
-    throw invalid('LINKEDIN_ENABLED', 'PUBLIC_ORIGIN', 'TWOPOST_STAGE');
-  if (origin && (!URL.canParse(origin) || NODE_ENV === 'production'))
-    throw invalid('LINKEDIN_PILOT_ORIGIN');
+    throw invalid(network + '_ENABLED', 'PUBLIC_ORIGIN', 'TWOPOST_STAGE');
+  if (origin && (!URL.canParse(String(origin)) || NODE_ENV === 'production'))
+    throw invalid(network + '_PILOT_ORIGIN');
 }
 
 export function loadConfig(environment: Variables = process.env): AppConfig {
@@ -222,7 +241,8 @@ export function loadConfig(environment: Variables = process.env): AppConfig {
   )
     throw invalid('BLUESKY_PILOT_ORIGIN', 'SOCIAL_CREDENTIAL_KEY');
 
-  checkLinkedIn(result.data);
+  checkApp(result.data, 'LINKEDIN');
+  checkApp(result.data, 'X');
 
   if (
     API_KEY_PEPPER &&

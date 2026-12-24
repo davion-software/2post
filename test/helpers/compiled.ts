@@ -65,6 +65,9 @@ export const { SocialClients } = requireCompiled(
 export const { LinkedInClient, hashtags } = requireCompiled(
   '../../dist/adapters/social-sdk/linkedin.js',
 ) as typeof import('../../dist/adapters/social-sdk/linkedin.js');
+export const { XClient } = requireCompiled(
+  '../../dist/adapters/social-sdk/x.js',
+) as typeof import('../../dist/adapters/social-sdk/x.js');
 export const { TokenStore } = requireCompiled(
   '../../dist/adapters/postgres/publishing/tokens.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/tokens.js');

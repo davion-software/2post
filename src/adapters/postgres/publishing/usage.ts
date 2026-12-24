@@ -3,6 +3,7 @@ import {
   settleLive,
   requireLiveReservation,
 } from './live-usage.js';
+import { dispatchX, reserveX, settleX } from './x-charges.js';
 import { eq, sql } from 'drizzle-orm';
 import {
   movements,
@@ -75,7 +76,8 @@ async function entriesFor(tx: Tx, p: Row) {
 
 // El espacio serializa las aceptaciones y el presupuesto común serializa las apps.
 export async function reserve(tx: Tx, p: Row, now: Date) {
-  if (p.environment === 'live') return reserveLive(tx, p);
+  if (p.environment === 'live')
+    return p.network === 'x' ? reserveX(tx, p) : reserveLive(tx, p);
   return reserveSimulation(tx, p, now);
 }
 async function reserveSimulation(tx: Tx, p: Row, now: Date) {
@@ -114,7 +116,8 @@ export async function recordDispatch(
   attemptId: string,
   first: boolean,
 ) {
-  if (p.environment === 'live') return requireLiveReservation(tx, p);
+  if (p.environment === 'live')
+    return p.network === 'x' ? dispatchX(tx, p) : requireLiveReservation(tx, p);
   const reservation = pending(
     await entriesFor(tx, p),
     p.network === 'x',
@@ -139,7 +142,10 @@ export async function settle(
   dispatched: boolean,
 ) {
   if (!['published', 'failed', 'cancelled', 'missed'].includes(status)) return;
-  if (p.environment === 'live') return settleLive(tx, p, status);
+  if (p.environment === 'live')
+    return p.network === 'x'
+      ? settleX(tx, p, status)
+      : settleLive(tx, p, status);
   const rows = await entriesFor(tx, p);
   const x = p.network === 'x';
   const r = pending(rows, x, p.generation);
@@ -183,7 +189,7 @@ export async function settle(
 // La evidencia contradictoria requiere conciliación sin tocar otra reserva.
 export async function confirmLate(tx: Tx, p: Row, generation: number) {
   const source = { ...p, generation };
-  if (p.environment === 'live') return settleLive(tx, source, 'published');
+  if (p.environment === 'live') return settle(tx, source, 'published', true);
   const previous = await entriesFor(tx, p);
   const released = previous.findLast(
     (r) => r.generation === generation && r.kind === 'release',

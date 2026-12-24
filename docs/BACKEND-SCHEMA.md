@@ -16,6 +16,8 @@ La migración [0006](../db/migrations/0006_bluesky_pilot.sql) incorpora `connect
 
 La [migración 0017](../db/migrations/0017_linkedin_accounts.sql) amplía a LinkedIn las restricciones que limitaban a Bluesky las cuentas y conexiones de `live`. No modifica filas.
 
+La [migración 0018](../db/migrations/0018_x_charges.sql) habilita cuentas `live` de X. Añade `provider_budgets`, una fila por red con el saldo, el gasto y la reserva de 2post, y `publication_x_charges`, un cargo por generación con sus partes de bono y saldo comprado. `subscription_allocations` incorpora lo gastado y reservado de cada saldo y la cuota de X del ciclo. Los apartados 8.6 a 8.9 conservan el diseño objetivo. El [ADR 0024](adr/0024-prepago-y-presupuesto-de-x.md) describe el tratamiento implementado.
+
 [0010](../db/migrations/0010_pilot_reliability.sql) guarda la primera fecha de resultado y la atribución del fallo en `publications`, y el horario vigente por intento en `publication_attempts.scheduled_for`. Para datos anteriores reconstruye el primer resultado desde `publication_events` y el horario de primera generación desde el snapshot editorial. La migración [0011](../db/migrations/0011_restore_sessions.sql) admite una única sesión de recuperación abierta por entorno y conserva la referencia de revisión al liberar el bloqueo.
 
 [0012](../db/migrations/0012_incident_monitoring.sql) indexa los intentos recientes y los incidentes de P8. En `audit_events` los acuses de operador son únicos por entorno, acción y recurso. El recurso es el intento para `ack_early_dispatch` y el evento de omisión para `ack_missed`. La [guía de P8](references/P8.md) explica cómo revisar incidentes sin modificar publicaciones.

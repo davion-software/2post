@@ -185,6 +185,8 @@ function billingDetails(row: BillingRow, now: Date) {
   const { start, end } = currentPeriod(s, now);
   const used = start > s.start ? 0 : a.used;
   const reserved = start > s.start ? 0 : a.reserved;
+  const xUsed = start > s.start ? 0 : a.xUsed;
+  const xReserved = start > s.start ? 0 : a.xReserved;
   return {
     subscriptionId: s.id,
     catalog: s.catalog,
@@ -218,8 +220,17 @@ function billingDetails(row: BillingRow, now: Date) {
     },
     x: {
       enabled: active && s.plan !== 'Sandbox',
-      bonusMicros: a.bonusMicros,
-      purchasedMicros: a.purchasedMicros,
+      bonusMicros: a.bonusMicros - a.bonusSpent,
+      reservedBonusMicros: a.bonusReserved,
+      purchasedMicros: a.purchasedMicros - a.purchasedSpent,
+      reservedPurchasedMicros: a.purchasedReserved,
+      publications: {
+        limit: a.xLimit,
+        used: xUsed,
+        reserved: xReserved,
+        available:
+          s.plan === 'Sandbox' ? 0 : available(a.xLimit - xUsed - xReserved),
+      },
     },
   };
 }

@@ -91,7 +91,7 @@ export const socialAccounts = pgTable(
     ),
     check(
       'account_provider',
-      sql`environment='test' and behavior in ('success','fail_permanent','fail_retryable_then_success','rate_limited','timeout_unknown','reconnect_required','processing') and network in ('x','bluesky','linkedin') and version>0 or (environment='live' and network in ('bluesky','linkedin') and account_type='personal' and external_account_id is not null and behavior='oauth' and version>0)`,
+      sql`environment='test' and behavior in ('success','fail_permanent','fail_retryable_then_success','rate_limited','timeout_unknown','reconnect_required','processing') and network in ('x','bluesky','linkedin') and version>0 or (environment='live' and network in ('x','bluesky','linkedin') and account_type='personal' and external_account_id is not null and behavior='oauth' and version>0)`,
     ),
   ],
 );

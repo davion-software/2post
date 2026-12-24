@@ -60,45 +60,48 @@ it('requires opt-in, an independent encryption key and a local callback for the 
     );
 });
 
-it('activa LinkedIn solo con su aplicación, una clave de cifrado y un origen propio', () => {
-  const app = {
-    LINKEDIN_CLIENT_ID: 'app1234567',
-    LINKEDIN_CLIENT_SECRET: 'secret-for-tests',
-    SOCIAL_CREDENTIAL_KEY: 'a'.repeat(64),
-    API_KEY_PEPPER: 'b'.repeat(64),
-    DATABASE_URL: databaseUrl,
-  };
-  const local = { ...app, LINKEDIN_PILOT_ORIGIN: 'http://localhost:3000' };
-  const hosted = {
-    ...app,
-    LINKEDIN_ENABLED: 'true',
-    NODE_ENV: 'production',
-    HOST: '0.0.0.0',
-    PUBLIC_ORIGIN: 'https://api.example.test',
-    TWOPOST_STAGE: 'production',
-  };
-  expect(loadConfig(app).values.LINKEDIN_ENABLED).toBe(false);
-  expect(loadConfig(local).values.LINKEDIN_PILOT_ORIGIN).toBeDefined();
-  expect(loadConfig(hosted).values.LINKEDIN_ENABLED).toBe(true);
-  for (const missing of [
-    { LINKEDIN_CLIENT_ID: undefined },
-    { LINKEDIN_CLIENT_SECRET: undefined },
-    { SOCIAL_CREDENTIAL_KEY: undefined },
-    { SOCIAL_CREDENTIAL_KEY: app.API_KEY_PEPPER },
-  ])
-    for (const env of [local, hosted])
-      expect(() => loadConfig({ ...env, ...missing })).toThrow(
-        'Invalid configuration',
-      );
-  for (const env of [
-    { ...local, NODE_ENV: 'production' },
-    { ...local, LINKEDIN_PILOT_ORIGIN: 'http://example.test:3000' },
-    { ...local, LINKEDIN_PILOT_ORIGIN: 'http://localhost:65536' },
-    { ...hosted, TWOPOST_STAGE: 'staging' },
-    { ...hosted, PUBLIC_ORIGIN: undefined },
-  ])
-    expect(() => loadConfig(env)).toThrow('Invalid configuration');
-});
+it.each(['LINKEDIN', 'X'] as const)(
+  'activa %s solo con su aplicación, una clave de cifrado y un origen propio',
+  (name) => {
+    const app = {
+      [name + '_CLIENT_ID']: 'app1234567',
+      [name + '_CLIENT_SECRET']: 'secret-for-tests',
+      SOCIAL_CREDENTIAL_KEY: 'a'.repeat(64),
+      API_KEY_PEPPER: 'b'.repeat(64),
+      DATABASE_URL: databaseUrl,
+    };
+    const local = { ...app, [name + '_PILOT_ORIGIN']: 'http://localhost:3000' };
+    const hosted = {
+      ...app,
+      [name + '_ENABLED']: 'true',
+      NODE_ENV: 'production',
+      HOST: '0.0.0.0',
+      PUBLIC_ORIGIN: 'https://api.example.test',
+      TWOPOST_STAGE: 'production',
+    };
+    expect(loadConfig(app).values[`${name}_ENABLED`]).toBe(false);
+    expect(loadConfig(local).values[`${name}_PILOT_ORIGIN`]).toBeDefined();
+    expect(loadConfig(hosted).values[`${name}_ENABLED`]).toBe(true);
+    for (const missing of [
+      { [name + '_CLIENT_ID']: undefined },
+      { [name + '_CLIENT_SECRET']: undefined },
+      { SOCIAL_CREDENTIAL_KEY: undefined },
+      { SOCIAL_CREDENTIAL_KEY: app.API_KEY_PEPPER },
+    ])
+      for (const env of [local, hosted])
+        expect(() => loadConfig({ ...env, ...missing })).toThrow(
+          'Invalid configuration',
+        );
+    for (const env of [
+      { ...local, NODE_ENV: 'production' },
+      { ...local, [name + '_PILOT_ORIGIN']: 'http://example.test:3000' },
+      { ...local, [name + '_PILOT_ORIGIN']: 'http://localhost:65536' },
+      { ...hosted, TWOPOST_STAGE: 'staging' },
+      { ...hosted, PUBLIC_ORIGIN: undefined },
+    ])
+      expect(() => loadConfig(env)).toThrow('Invalid configuration');
+  },
+);
 
 it('C1 exige origen HTTPS canónico y activación separada para Bluesky en producción', () => {
   const hosted = {

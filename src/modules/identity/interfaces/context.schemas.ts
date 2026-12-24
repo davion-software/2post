@@ -59,7 +59,15 @@ const billing = z.strictObject({
   x: z.strictObject({
     enabled: z.boolean(),
     bonusMicros: count,
+    reservedBonusMicros: count,
     purchasedMicros: count,
+    reservedPurchasedMicros: count,
+    publications: z.strictObject({
+      limit: count,
+      used: count,
+      reserved: count,
+      available: count,
+    }),
   }),
 });
 const workspace = z.strictObject({

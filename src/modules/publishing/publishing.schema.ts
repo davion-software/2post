@@ -596,7 +596,7 @@ export const connections = pgTable(
     }),
     check(
       'connect_state',
-      sql`status in ('pending','starting','authorizing','exchanging','completed','failed','expired') and (status='completed')=(social_account_id is not null) and (environment='test' or network in ('bluesky','linkedin'))`,
+      sql`status in ('pending','starting','authorizing','exchanging','completed','failed','expired') and (status='completed')=(social_account_id is not null) and (environment='test' or network in ('x','bluesky','linkedin'))`,
     ),
     index('connect_expiry').on(t.expiresAt),
   ],
@@ -642,6 +642,32 @@ export const usage = pgTable(
 );
 
 const privateBytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+// Cargo de X por generación. Dos generaciones inciertas pueden cobrarse por separado.
+export const xCharges = pgTable(
+  'publication_x_charges',
+  {
+    ...recordFields(),
+    ...execution(),
+    contentVersion: integer('content_version').notNull(),
+    cycle: date('cycle_start').notNull(),
+    status: text('status').notNull(),
+    priceVersion: text('price_version').notNull(),
+    bonus: amount('bonus_micros'),
+    purchased: amount('purchased_micros'),
+    held: amount('held_provider_micros'),
+  },
+  (t) => [
+    delivery('live_x_charge', t),
+    index('x_charge_history').on(t.publicationId, t.generation),
+    uniqueIndex('one_x_charge')
+      .on(t.publicationId, t.generation)
+      .where(sql`status in ('reserved','captured')`),
+    check(
+      'x_charge_valid',
+      sql`environment='live' and version>0 and submission_generation>0 and status in ('reserved','captured','released') and bonus_micros>=0 and purchased_micros>=0 and bonus_micros+purchased_micros>0 and held_provider_micros>=0 and (status='reserved' or held_provider_micros=0)`,
+    ),
+  ],
+);
 export const images = pgTable(
   'media_assets',
   {

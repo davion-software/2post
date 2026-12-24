@@ -51,6 +51,7 @@ import {
 } from './session.js';
 import { invalidateChanges, record, transition } from './delivery.js';
 import { settle } from './usage.js';
+import { recordXRead, requireXPlan } from './x-charges.js';
 import { releaseSlot, binding } from './tokens.js';
 
 type Row = typeof connections.$inferSelect;
@@ -79,6 +80,7 @@ export async function connectLink(
     missing();
   const live = b.environment === 'live';
   if (live && !client) fail('network_unavailable', 409);
+  if (live && network === 'x') await requireXPlan(s.tx, b.workspaceId, s.now);
   const token = random();
   const expiresAt = new Date(+s.now + 900000);
   const [r] = await s.tx
@@ -222,6 +224,8 @@ async function activate(
   client: SocialClient | undefined,
 ) {
   const { externalId, name, oauth } = identity;
+  const paid = b.environment === 'live' && row.network === 'x';
+  if (paid) await requireXPlan(s.tx, b.workspaceId, s.now);
   const old = await previousAccount(s, b, row, externalId);
   const id = old?.id ?? randomUUID();
   const isDefault =
@@ -252,6 +256,7 @@ async function activate(
       behavior: oauth ? 'oauth' : 'success',
     });
   await saveSession(s, b, id, oauth, client);
+  if (paid) await recordXRead(s.tx, s.now);
   await s.tx
     .update(connections)
     .set({

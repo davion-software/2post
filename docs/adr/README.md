@@ -25,5 +25,6 @@ Las decisiones registran el motivo de una alternativa que afecta a futuros cambi
 - [0021. Reducción automática de imágenes que no caben](0021-reduccion-automatica-de-imagenes.md)
 - [0022. Railway aloja el piloto real](0022-railway-para-el-piloto.md)
 - [0023. LinkedIn personal sin renovación de credenciales](0023-linkedin-personal.md)
+- [0024. Tres límites antes de gastar en X](0024-prepago-y-presupuesto-de-x.md)
 
 Añade decisiones con numeración consecutiva. Explica el contexto, la decisión y la consecuencia que un lector no pueda deducir del código.

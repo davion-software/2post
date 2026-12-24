@@ -28,6 +28,7 @@ import {
   fail,
   storedSnapshot,
 } from '../../../modules/publishing/publishing.contracts.js';
+import { providerCost } from '../../../modules/publishing/domain/x-cost.js';
 import type { DatabaseService } from '../database.service.js';
 import { clock, type Tx } from '../access/directory.js';
 import { confirmLate, recordDispatch, settle } from './usage.js';
@@ -697,9 +698,13 @@ async function markDispatch(tx: Tx, p: Delivery, attempt: Attempt, now: Date) {
     .set({
       ...change(now),
       dispatchStartedAt: now,
-      costMicros: snapshot.simulatedXChargeMicros ?? 0,
+      costMicros:
+        p.environment === 'live' && p.network === 'x'
+          ? providerCost(snapshot)
+          : (snapshot.simulatedXChargeMicros ?? 0),
       costClass: snapshot.costClass,
-      priceVersion: p.environment === 'test' ? 'sim-1' : null,
+      priceVersion:
+        p.environment === 'test' ? 'sim-1' : (snapshot.priceVersion ?? null),
     })
     .where(
       and(

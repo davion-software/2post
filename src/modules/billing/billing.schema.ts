@@ -62,6 +62,14 @@ export const allocations = pgTable(
     subscriptionId: uuid('subscription_id').notNull(),
     purchasedMicros: amount('purchased_micros'),
     bonusMicros: amount('bonus_micros'),
+    // Total concedido o comprado menos gastado y reservado es el saldo disponible de X.
+    bonusSpent: amount('bonus_spent_micros'),
+    bonusReserved: amount('bonus_reserved_micros'),
+    purchasedSpent: amount('purchased_spent_micros'),
+    purchasedReserved: amount('purchased_reserved_micros'),
+    xLimit: integer('x_limit').notNull().default(50),
+    xUsed: integer('x_used').notNull().default(0),
+    xReserved: integer('x_reserved').notNull().default(0),
     activeAccounts: integer('active_accounts').notNull().default(0),
     occupiedBytes: amount('occupied_bytes'),
     reservedBytes: amount('reserved_bytes'),
@@ -83,6 +91,10 @@ export const allocations = pgTable(
     check(
       'allocation_valid',
       sql`${capacity} and bonus_micros>=0 and purchased_micros>=0 and active_accounts>=0 and occupied_bytes>=0 and reserved_bytes>=0 and used>=0 and reserved>=0`,
+    ),
+    check(
+      'allocation_x',
+      sql`x_limit>=0 and x_used>=0 and x_reserved>=0 and bonus_spent_micros>=0 and bonus_reserved_micros>=0 and purchased_spent_micros>=0 and purchased_reserved_micros>=0 and bonus_spent_micros+bonus_reserved_micros<=bonus_micros and purchased_spent_micros+purchased_reserved_micros<=purchased_micros`,
     ),
   ],
 );
@@ -124,5 +136,25 @@ export const welcome = pgTable(
       foreignColumns: [ledger.reference],
     }),
     check('single_welcome_amount', sql`amount_micros=10000000`),
+  ],
+);
+// Gasto estimado de la aplicación de 2post con el proveedor. No pertenece a ningún espacio.
+export const providerBudgets = pgTable(
+  'provider_budgets',
+  {
+    ...recordFields(),
+    network: text('network').notNull().unique(),
+    funded: amount('funded_micros'),
+    spent: amount('spent_micros'),
+    reserved: amount('reserved_micros'),
+    ceiling: amount('monthly_ceiling_micros'),
+    month: date('month_start'),
+    monthSpent: amount('month_spent_micros'),
+  },
+  () => [
+    check(
+      'provider_budget_valid',
+      sql`network='x' and funded_micros>=0 and spent_micros>=0 and reserved_micros>=0 and monthly_ceiling_micros>=0 and month_spent_micros>=0 and version>0`,
+    ),
   ],
 );

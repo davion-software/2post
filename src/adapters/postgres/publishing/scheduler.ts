@@ -81,7 +81,7 @@ export class Scheduler {
       await db.transaction((tx) => expireReviews(tx, this.environment));
       this.lastCleanup = Date.now();
     }
-    if (this.environment === 'test') await this.observeBudget();
+    await this.observeBudget();
   }
   private async observe() {
     const { rows } = await this.db.db.execute<{
@@ -115,10 +115,17 @@ export class Scheduler {
     const { rows } = await this.db.db.execute<{
       amount: number;
       limit: number;
-    }>(sql`
+    }>(
+      this.environment === 'test'
+        ? sql`
     select coalesce(sum(l.provider_micros),0)::float8 amount,least(b.funded_micros,b.ceiling_micros)::float8 as "limit"
     from simulation_provider_budget b left join simulation_ledger l on l.environment='test'
-    where b.app='test:x' group by b.id`);
+    where b.app='test:x' group by b.id`
+        : sql`
+    select amount,amount+least(funded_micros-spent_micros-reserved_micros,monthly_ceiling_micros-amount)::float8 as "limit"
+    from (select *,(reserved_micros+case when month_start>=date_trunc('month',now(),'UTC') then month_spent_micros else 0 end)::float8 amount
+    from provider_budgets where network='x') b`,
+    );
     const current = rows[0];
     if (!current) return;
     const band =
@@ -128,7 +135,9 @@ export class Scheduler {
             .length;
     if (band > this.previousBudgetBand)
       this.logger.warn(
-        'Presupuesto simulado de X · ' +
+        (this.environment === 'test'
+          ? 'Presupuesto simulado de X · '
+          : 'Presupuesto de X · ') +
           (band === 4
             ? 'tope alcanzado'
             : 'umbral USD ' + [0, 45, 72, 90][band]),

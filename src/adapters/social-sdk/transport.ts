@@ -23,6 +23,7 @@ export const allowBluesky = (url: URL) =>
   );
 const allowLinkedIn = (url: URL) =>
   allow(url, (host) => ['www.linkedin.com', 'api.linkedin.com'].includes(host));
+const allowX = (url: URL) => allow(url, (host) => host === 'api.x.com');
 // Ningún byte de la solicitud salió del proceso.
 export class RequestNotSent extends Error {}
 
@@ -123,3 +124,4 @@ const pinned =
   };
 export const pinnedFetch = pinned(allowBluesky);
 export const linkedinFetch = pinned(allowLinkedIn);
+export const xFetch = pinned(allowX);

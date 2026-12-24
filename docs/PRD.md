@@ -635,7 +635,7 @@ Catálogo inicial de códigos (el TRD lo completa):
 | Conflictos | `precondition_required`, `precondition_failed`, `post_version_conflict`, `publication_already_active`, `already_published_to_account`, `publication_in_progress`, `publication_not_cancellable`, `publication_not_editable`, `publication_not_retryable`, `duplicate_risk_not_acknowledged`, `post_has_publications` |
 | Idempotencia | `idempotency_key_required`, `idempotency_key_reused`, `idempotency_request_in_progress` |
 | Ejecución | `provider_rejected`, `provider_rate_limited`, `provider_unavailable`, `provider_duplicate_content`, `account_reconnect_required`, `account_disconnected`, `permission_denied`, `retries_exhausted`, `outcome_unknown`, `resolved_not_published`, `schedule_missed`, `provider_budget_exhausted` |
-| Comercial | `plan_limit_exceeded`, `storage_limit_exceeded`, `x_price_changed`, `commercial_balance_insufficient` |
+| Comercial | `plan_limit_exceeded`, `storage_limit_exceeded`, `price_changed`, `insufficient_x_balance` |
 | Otros | `not_found`, `rate_limited`, `internal_error` |
 
 ### 8.5 Experiencia del desarrollador
@@ -986,7 +986,7 @@ Ejemplo con `scheduledAt=09:00`: primer dispatch a las 09:00:20 implica `late=fa
 **COST-04 [P]** 2post self-hosted: el operador configura sus propias credenciales de aplicación por red, incluidas las de X, y asume directamente el consumo. Ninguna distribución incluye credenciales de la app hosted de 2post. Presupuesto y cuotas usan el mismo mecanismo con valores del operador.
 
 **COST-05 [P]** X no tiene publicaciones live incluidas en el plan gratuito de 2post. Builder y Pro habilitan X con el bono de COM-08 y prepago independiente. Se aplica una tarifa de USD 0,02 por publicación confirmada sin URL y USD 0,25 con URL. El operador registra el pago externo antes de acreditar saldo. La tarifa se confirma al aceptar cada destino; no se modifica texto para cambiar su categoría. Cuota inicial de seguridad: 50 Publications de X por workspace y ciclo de suscripción, ampliable por el operador. Los design partners pueden tener una concesión de 50 sin cargo durante el piloto, con fecha final y presupuesto global compartido.
-- AC1: Saldo, cuota y permiso comercial se validan para todo el lote antes de crear Publications. Saldo insuficiente devuelve `409 commercial_balance_insufficient`; plan no habilitado, `409 plan_limit_exceeded`.
+- AC1: Saldo, cuota y permiso comercial se validan para todo el lote antes de crear Publications. Saldo insuficiente devuelve `409 insufficient_x_balance`; plan no habilitado, `409 plan_limit_exceeded`.
 - AC2: Se reserva saldo al aceptar, se cobra una vez al confirmar `published` y se libera ante fallo definitivo o cancelación sin publicación. `unknown` conserva la reserva hasta resolución. Retry automático no genera otro cargo al cliente; su coste upstream lo asume 2post.
 - AC3: Un retry con riesgo reconocido desde `unknown` es una nueva generación con reserva y posible cargo propios. Antes de autorizarlo se informa que pueden confirmarse y cobrarse ambas generaciones. `test` nunca consume saldo ni cuota live.
 

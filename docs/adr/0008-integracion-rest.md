@@ -160,7 +160,7 @@ Tras verificar `2post-Signature`, comprobar que `2post-Event-Id` coincide con el
 | `401` o `403`                         | Revisar el entorno, la vigencia de la clave, los permisos y la autonomía de la integración                                                            |
 | `409 idempotency_request_in_progress` | Esperar y recuperar el resultado con la misma clave                                                                                                   |
 | `409 post_version_conflict`           | Recuperar el borrador actual y revisar los cambios antes de generar otra intención                                                                    |
-| `409 x_price_changed`                 | Volver a validar y mostrar los importes actualizados antes de solicitar un envío nuevo                                                                |
+| `409 price_changed`                   | Volver a validar y mostrar los importes actualizados antes de solicitar un envío nuevo                                                                |
 | `428` o `412` al editar               | Leer el detalle, conservar su cabecera `ETag` y enviar ese valor en `If-Match` tras conciliar los cambios                                             |
 | `422`                                 | Corregir los campos indicados en `error.details`. Si cambia el envío, crear otra clave                                                                |
 | `429`                                 | Respetar `Retry-After` y conservar la clave de la operación original                                                                                  |

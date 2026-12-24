@@ -24,6 +24,7 @@ import {
   allowSend,
   deadline,
 } from '../../../modules/publishing/domain/plan.js';
+import { applyLiveCost } from '../../../modules/publishing/domain/gateway.js';
 import { reserve } from './usage.js';
 import { record } from './delivery.js';
 import { policy } from './accounts.js';
@@ -68,8 +69,12 @@ export async function evaluate(
     images,
   );
   if (b.environment === 'live') {
-    view.includedUnitsTotal = view.targets.length;
-    for (const target of view.targets) target.includedUnits = 1;
+    for (const target of view.targets) {
+      applyLiveCost(target);
+      view.includedUnitsTotal += target.includedUnits;
+      view.xTotalMicros += target.xChargeMicros ?? 0;
+    }
+    view.simulatedXTotalMicros = 0;
   }
   for (const t of view.targets) {
     need(s, b, 'accounts:read', t.accountId);

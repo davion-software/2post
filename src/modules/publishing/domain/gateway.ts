@@ -1,4 +1,5 @@
 import { parseTweet, extractUrls } from 'twitter-text';
+import { xPricing, type CostClass } from './x-cost.js';
 import {
   maxImageBytes,
   mimeTypes,
@@ -19,7 +20,11 @@ const lexicons =
 const linkedinDocs =
   'https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/';
 const sources: Record<Network, string[]> = {
-  x: [],
+  x: [
+    'https://docs.x.com/x-api/posts/create-post',
+    'https://docs.x.com/x-api/media/upload-media',
+    'https://docs.x.com/x-api/getting-started/pricing',
+  ],
   bluesky: [lexicons + 'feed/post.json', lexicons + 'embed/images.json'],
   linkedin: [linkedinDocs + 'posts-api', linkedinDocs + 'images-api'],
 };
@@ -46,12 +51,12 @@ export function catalog(test: boolean, live: readonly string[] = []) {
             cost:
               network === 'x'
                 ? {
-                    model: 'simulated',
+                    model: test ? 'simulated' : 'prepaid',
                     operations: ['create'],
-                    priceVerifiedAt: null,
+                    priceVerifiedAt: test ? null : xPricing.verifiedAt,
                   }
                 : null,
-            // LinkedIn sigue sin una publicación real comprobada (G-02).
+            // X y LinkedIn siguen sin una publicación real comprobada (G-01 y G-02).
             verifiedAt:
               test || network !== 'bluesky' ? null : '2026-12-16T15:30:15.397Z',
             sourceUrls: test ? [] : sources[network],
@@ -120,6 +125,9 @@ function checkBytes(text: string, errors: Issue[]) {
       limit: limits.bluesky.maxTextBytes,
     });
 }
+// La lista de dominios de twitter-text no incluye los más recientes. Ante la duda se aplica la tarifa con enlace.
+const hasLink = (text: string) =>
+  extractUrls(text).length > 0 || /https?:\/\/\S/i.test(text);
 export function inspect(network: Network, text: string, stored?: StoredImage) {
   const { image, warnings } = chooseImage(network, stored);
   const errors = image && text === '' ? [] : textErrors(network, text);
@@ -138,20 +146,36 @@ export function inspect(network: Network, text: string, stored?: StoredImage) {
       value: image.mimeType,
       allowed,
     });
-  const link = network === 'x' && extractUrls(text).length > 0;
+  const costClass: CostClass =
+    network === 'x' && hasLink(text) ? 'with_url' : 'without_url';
   return {
     includedUnits: 0,
     ...(network === 'x'
       ? {
-          costClass: link ? 'with_url' : 'without_url',
+          costClass,
           xChargeMicros: 0,
-          simulatedXChargeMicros: link ? 250000 : 20000,
+          simulatedXChargeMicros: xPricing.customer[costClass],
         }
       : {}),
     errors,
     warnings,
     image,
   };
+}
+// En producción X se cobra por publicación. Las demás redes usan la cuota del ciclo.
+export function applyLiveCost(
+  t: Pick<
+    ReturnType<typeof inspect>,
+    'includedUnits' | 'xChargeMicros' | 'simulatedXChargeMicros'
+  > & { costClass?: string; network: string; priceVersion?: string },
+) {
+  if (t.network !== 'x') {
+    t.includedUnits = 1;
+    return;
+  }
+  t.xChargeMicros = xPricing.customer[t.costClass as CostClass];
+  t.simulatedXChargeMicros = 0;
+  t.priceVersion = xPricing.version;
 }
 export type Result =
   | { kind: 'published'; externalId: string; externalUrl?: string }

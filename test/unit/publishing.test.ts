@@ -156,3 +156,13 @@ it('LinkedIn cuenta como la red y rechaza WebP antes de aceptar el envío', () =
   ]);
   expect(inspect('bluesky', 'Hola', image).errors).toEqual([]);
 });
+
+it('X cobra como enlace también un dominio que su librería no reconoce', () => {
+  for (const text of [
+    'davosdo.dev',
+    'Ver https://a.test/x',
+    'HTTP://nuevo.zzz',
+  ])
+    expect(inspect('x', text).costClass).toBe('with_url');
+  expect(inspect('x', 'Sin enlace. Fin').costClass).toBe('without_url');
+});

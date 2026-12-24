@@ -13,7 +13,7 @@ import {
 
 export async function pilot(
   bluesky?: { origin: string; key: string },
-  linkedin?: Record<string, string>,
+  settings?: Record<string, string>,
 ) {
   developmentDatabases(process.env);
   const url = new URL(process.env.TEST_DATABASE_URL!);
@@ -42,7 +42,7 @@ export async function pilot(
         API_KEY_PEPPER: pepper,
         BLUESKY_PILOT_ORIGIN: bluesky?.origin,
         SOCIAL_CREDENTIAL_KEY: bluesky?.key,
-        ...linkedin,
+        ...settings,
       }),
     );
     await app.listen(0, '127.0.0.1');

@@ -5,6 +5,7 @@ import {
   allocations,
   subscriptions,
   ledger,
+  providerBudgets,
   welcome,
 } from '../../modules/billing/billing.schema.js';
 import {
@@ -38,6 +39,19 @@ export const commercialCommand = z.discriminatedUnion('operation', [
     operation: z.literal('fundWelcome'),
     reference,
     amountCents: cents,
+  }),
+  // Saldo real que muestra la consola de X y tope mensual propio de 2post.
+  z.strictObject({
+    operation: z.literal('setXBudget'),
+    reference,
+    balanceCents: z.number().int().min(0).max(100_000_000),
+    monthlyCeilingCents: z.number().int().min(0).max(100_000_000),
+  }),
+  z.strictObject({
+    operation: z.literal('limitX'),
+    ...target,
+    workspaceId: id,
+    publications: count,
   }),
   z.strictObject({ operation: z.literal('reserveWelcome'), ...target }),
   z.strictObject({ operation: z.literal('allocate'), ...target, distribution }),
@@ -135,11 +149,20 @@ async function distribute(
       remaining[key] -= item[key];
       if (remaining[key] < 0) throw new Error('allocation_exceeded');
     }
+    if (item.bonusMicros < row.bonusSpent + row.bonusReserved)
+      throw new Error('committed_bonus');
     bonus -= item.bonusMicros;
     if (bonus < 0) throw new Error('bonus_exceeded');
     await tx
       .update(allocations)
-      .set({ ...item, used, reserved, updatedAt: now, version: sql`version+1` })
+      .set({
+        ...item,
+        used,
+        reserved,
+        ...(previousPeriod ? { xUsed: 0, xReserved: 0 } : {}),
+        updatedAt: now,
+        version: sql`version+1`,
+      })
       .where(eq(allocations.id, row.id));
   }
   return { remaining, unallocatedBonusMicros: bonus };
@@ -169,7 +192,7 @@ async function reserveWelcome(tx: Tx, subscriptionId: string) {
 }
 async function apply(
   tx: Tx,
-  input: Exclude<Input, { operation: 'fundWelcome' }>,
+  input: Exclude<Input, { operation: 'fundWelcome' | 'setXBudget' }>,
   s: Subscription,
   now: Date,
 ) {
@@ -193,6 +216,24 @@ async function apply(
     if (!row) throw new Error('invalid_workspace');
     return { purchasedMicros: row.purchasedMicros };
   }
+  if (input.operation === 'limitX') {
+    const [row] = await tx
+      .update(allocations)
+      .set({
+        xLimit: input.publications,
+        updatedAt: now,
+        version: sql`version+1`,
+      })
+      .where(
+        and(
+          eq(allocations.subscriptionId, s.id),
+          eq(allocations.workspaceId, input.workspaceId),
+        ),
+      )
+      .returning();
+    if (!row) throw new Error('invalid_workspace');
+    return { xLimit: row.xLimit };
+  }
   if (input.operation === 'allocate') {
     const [grant] = await tx
       .select()
@@ -202,6 +243,33 @@ async function apply(
     return distribute(tx, current, input.distribution, undefined, !!grant, now);
   }
   return applyPayment(tx, s, input, now);
+}
+// La consola manda. El gasto anterior ya está descontado de su saldo.
+async function setXBudget(
+  tx: Tx,
+  input: Extract<Input, { operation: 'setXBudget' }>,
+  now: Date,
+) {
+  const balance = input.balanceCents * 10000;
+  const ceiling = input.monthlyCeilingCents * 10000;
+  const [row] = await tx
+    .insert(providerBudgets)
+    .values({ network: 'x', funded: balance, ceiling, month: now })
+    .onConflictDoUpdate({
+      target: providerBudgets.network,
+      set: {
+        funded: sql`${providerBudgets.spent}+${balance}`,
+        ceiling,
+        updatedAt: now,
+        version: sql`${providerBudgets.version}+1`,
+      },
+    })
+    .returning();
+  return {
+    balanceMicros: balance,
+    monthlyCeilingMicros: ceiling,
+    reservedMicros: row!.reserved,
+  };
 }
 async function applyPayment(
   tx: Tx,
@@ -263,6 +331,16 @@ export async function recordCommercial(
       return appendEntry(tx, input, at ?? (await clock(tx)), fingerprint, {
         fundedCents: input.amountCents,
       });
+    if (input.operation === 'setXBudget') {
+      const now = at ?? (await clock(tx));
+      return appendEntry(
+        tx,
+        input,
+        now,
+        fingerprint,
+        await setXBudget(tx, input, now),
+      );
+    }
     const [s] = await tx
       .select()
       .from(subscriptions)

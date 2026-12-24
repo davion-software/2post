@@ -1,6 +1,7 @@
 import { AppConfig } from '../../config/environment.js';
 import { BlueskyClient } from './bluesky.js';
 import { LinkedInClient } from './linkedin.js';
+import { XClient } from './x.js';
 import { SocialClients, type SocialClient } from './client.js';
 import { Module } from '@nestjs/common';
 
@@ -60,13 +61,31 @@ export const DIRECT_SDK = Symbol('DIRECT_SDK');
       },
     },
     {
+      provide: XClient,
+      inject: [DIRECT_SDK, AppConfig],
+      useFactory: (sdk: DirectSdk, config: AppConfig) => {
+        const {
+          X_ENABLED,
+          PUBLIC_ORIGIN,
+          X_PILOT_ORIGIN,
+          X_CLIENT_ID: clientId,
+          X_CLIENT_SECRET: clientSecret,
+          SOCIAL_CREDENTIAL_KEY: key,
+        } = config.values;
+        const origin = X_ENABLED ? PUBLIC_ORIGIN : X_PILOT_ORIGIN;
+        return origin && key && clientId && clientSecret
+          ? new XClient(sdk, origin, key, { clientId, clientSecret })
+          : null;
+      },
+    },
+    {
       provide: SocialClients,
-      inject: [BlueskyClient, LinkedInClient],
+      inject: [XClient, BlueskyClient, LinkedInClient],
       useFactory: (...clients: (SocialClient | null)[]) =>
         new SocialClients(clients),
     },
     { provide: DIRECT_SDK, useFactory: loadDirectSdk },
   ],
-  exports: [DIRECT_SDK, BlueskyClient, LinkedInClient, SocialClients],
+  exports: [DIRECT_SDK, BlueskyClient, LinkedInClient, XClient, SocialClients],
 })
 export class DirectSdkModule {}

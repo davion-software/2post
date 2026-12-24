@@ -110,6 +110,7 @@ export const errorMessages: Record<string, string> = {
   network_quota_exceeded: 'El espacio agotó su cuota para esta red.',
   provider_budget_exhausted:
     'El presupuesto global de la red está agotado. Contacta con el operador.',
+  plan_limit_exceeded: 'El plan del espacio no incluye esta red.',
   insufficient_x_balance: 'El saldo de X no cubre este envío.',
   price_changed: 'El precio de X cambió. Valida de nuevo antes de enviar.',
   storage_limit_exceeded: 'El espacio no tiene almacenamiento suficiente.',

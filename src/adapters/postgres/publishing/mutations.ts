@@ -19,7 +19,10 @@ import {
   allowSend,
   type Snapshot,
 } from '../../../modules/publishing/domain/plan.js';
-import { inspect } from '../../../modules/publishing/domain/gateway.js';
+import {
+  applyLiveCost,
+  inspect,
+} from '../../../modules/publishing/domain/gateway.js';
 import {
   destination,
   event,
@@ -40,6 +43,7 @@ import {
   type Delivery,
 } from './delivery.js';
 import { reserve, settle } from './usage.js';
+import { providerCost } from '../../../modules/publishing/domain/x-cost.js';
 import { checkHistory, requestApproval, type Intent } from './send.js';
 import { checkVersion, policy } from './accounts.js';
 import { publishedView } from './posts.js';
@@ -194,7 +198,6 @@ async function reschedule(
   )
     stateError(p, 'publication_not_editable');
   checkVersion(c, p.version);
-  checkPrice(c.body);
   const scheduledAt = c.body.scheduledAt;
   const timeZone = c.body.timeZone ?? t.timeZone ?? undefined;
   Object.assign(t, timing({ scheduledAt, timeZone }, { targets: [] }, s.now));
@@ -202,6 +205,7 @@ async function reschedule(
     if (p.status !== 'scheduled') fail('publication_not_editable', 409);
     await replaceContent(s, p, t, c.body.content);
   }
+  checkPrice(c.body, t);
 }
 async function replaceContent(
   s: Session,
@@ -219,7 +223,7 @@ async function replaceContent(
     ? (await lookupImages(s, p, [ref])).get(ref.mediaId)
     : undefined;
   Object.assign(t, inspect(t.network, t.content.text, image));
-  if (p.environment === 'live') t.includedUnits = 1;
+  if (p.environment === 'live') applyLiveCost(t);
 }
 export async function verifyMutation(s: Session, b: Scope, intent: Intent) {
   const m = intent.mutation!;
@@ -240,6 +244,13 @@ export async function verifyMutation(s: Session, b: Scope, intent: Intent) {
   if (!checked.targets[0]!.requiresApproval || hash(intent) !== hash(checked))
     fail('policy_changed', 409);
 }
+function costChanged(before: Snapshot, after: Snapshot) {
+  return (
+    before.costClass !== after.costClass ||
+    before.priceVersion !== after.priceVersion ||
+    providerCost(before) !== providerCost(after)
+  );
+}
 async function revise(s: Session, p: Delivery, t: Snapshot) {
   const scheduledAt = new Date(t.scheduledAt!);
   const updated = await transition(s.tx, p, s.now, {
@@ -258,10 +269,7 @@ async function revise(s: Session, p: Delivery, t: Snapshot) {
     snapshot: t,
     hash: updated.hash,
   });
-  if (
-    storedSnapshot.parse(p.snapshot).simulatedXChargeMicros !==
-    t.simulatedXChargeMicros
-  ) {
+  if (p.network === 'x' && costChanged(storedSnapshot.parse(p.snapshot), t)) {
     await settle(s.tx, p, 'cancelled', false);
     await reserve(s.tx, updated, s.now);
   }
@@ -420,10 +428,11 @@ function resolutionEvidence({
 
 function checkPrice(
   body: PublishingCommand<'update_scheduled_publication'>['body'],
+  t: Snapshot,
 ) {
   if (
     body.expectedXTotalMicros !== undefined &&
-    body.expectedXTotalMicros !== 0
+    body.expectedXTotalMicros !== (t.xChargeMicros ?? 0)
   )
     fail('price_changed', 409);
 }

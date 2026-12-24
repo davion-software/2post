@@ -15,8 +15,16 @@ export type LinkedInSession = {
   scopes: string[];
   expiresAt: string;
 };
-export type SocialSession = BlueskyOAuthSession | LinkedInSession;
-export type SocialNetwork = 'bluesky' | 'linkedin';
+export type XSession = {
+  userId: string;
+  name: string;
+  accessToken: string;
+  refreshToken: string;
+  scopes: string[];
+  expiresAt: string;
+};
+export type SocialSession = BlueskyOAuthSession | LinkedInSession | XSession;
+export type SocialNetwork = 'x' | 'bluesky' | 'linkedin';
 // El token de renovación no llegó a enviarse y sigue siendo válido.
 export class RefreshPostponed extends Error {}
 

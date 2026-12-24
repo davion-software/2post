@@ -23,7 +23,7 @@ export async function rollForward(tx: Tx, s: Subscription, now: Date) {
     .where(eq(subscriptions.id, s.id));
   await tx
     .update(allocations)
-    .set({ used: 0, reserved: 0, ...change })
+    .set({ used: 0, reserved: 0, xUsed: 0, xReserved: 0, ...change })
     .where(eq(allocations.subscriptionId, s.id));
   return { ...s, ...period };
 }

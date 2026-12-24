@@ -10,6 +10,7 @@ const input = z.strictObject({
 });
 const link = z.strictObject({ token: z.string().regex(/^[\w-]{43}$/) });
 const names: Record<string, string> = {
+  x: 'X',
   bluesky: 'Bluesky',
   linkedin: 'LinkedIn',
 };

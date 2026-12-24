@@ -9,10 +9,7 @@ import {
   attempts,
   executionEvents,
 } from '../../../modules/publishing/publishing.schema.js';
-import {
-  fail,
-  liveNetworks,
-} from '../../../modules/publishing/publishing.contracts.js';
+import { fail } from '../../../modules/publishing/publishing.contracts.js';
 import { clock, type Tx } from '../access/directory.js';
 import { change, hash } from './session.js';
 import { scope, type Delivery } from './delivery.js';
@@ -29,7 +26,7 @@ async function active(tx: Tx, p: Delivery) {
     );
   return row;
 }
-async function capacity(tx: Tx, p: Delivery) {
+export async function capacity(tx: Tx, p: Delivery) {
   const subscription = await lockSubscription(tx, p.workspaceId);
   if (!subscription) fail('subscription_inactive', 409);
   const now = await clock(tx);
@@ -63,7 +60,6 @@ async function log(
   });
 }
 export async function reserveLive(tx: Tx, p: Delivery) {
-  if (!liveNetworks.includes(p.network)) fail('network_unavailable', 409);
   const { s, a, now } = await capacity(tx, p);
   if (now < s.start || now >= s.end) fail('subscription_inactive', 409);
   if (await active(tx, p)) return;

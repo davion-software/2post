@@ -1,15 +1,10 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vite-plus/test';
-import {
-  Execution,
-  hashtags,
-  LinkedInClient,
-  SimulatedGateway,
-  SocialClients,
-} from '../helpers/compiled.js';
+import { hashtags, LinkedInClient } from '../helpers/compiled.js';
 import { sourcePhoto } from '../helpers/photo.js';
 import { pilot } from '../helpers/pilot.js';
+import { socialJourney, type Journey } from '../helpers/social-journey.js';
 
 const origin = 'http://localhost:3457';
 const secret = 'linkedin-app-secret';
@@ -17,6 +12,7 @@ const token = 'linkedin-access-token';
 const author = 'urn:li:person:Ab_1-c';
 const imageId = 'urn:li:image:C4E10';
 let local: Awaited<ReturnType<typeof pilot>>;
+let journey: ReturnType<typeof socialJourney>;
 beforeAll(async () => {
   local = await pilot(undefined, {
     SOCIAL_CREDENTIAL_KEY: randomBytes(32).toString('hex'),
@@ -24,29 +20,11 @@ beforeAll(async () => {
     LINKEDIN_CLIENT_ID: 'app1234567',
     LINKEDIN_CLIENT_SECRET: secret,
   });
+  journey = socialJourney(local, 'linkedin', 'LinkedIn', origin);
 });
 afterAll(async () => {
   await local?.close();
 });
-
-async function rest(
-  key: string,
-  path: string,
-  payload?: object,
-  method: 'POST' | 'GET' | 'PUT' = payload ? 'POST' : 'GET',
-) {
-  const r = await local.app.inject({
-    method,
-    url: '/v1/' + path,
-    headers: {
-      authorization: 'Bearer ' + key,
-      ...(method === 'PUT' ? { 'if-none-match': '*' } : {}),
-      ...(path === 'publish' ? { 'idempotency-key': randomUUID() } : {}),
-    },
-    payload,
-  });
-  return { status: r.statusCode, body: r.json() };
-}
 
 function provider() {
   const seen = {
@@ -128,52 +106,10 @@ function provider() {
   return { seen, client };
 }
 
-async function owner() {
-  const space = await local.bootstrap(
-    'Personal',
-    randomUUID() + '@example.test',
-  );
-  const key = space.live.secret;
-  const brand = await rest(key, 'brands', { name: 'davosdo.dev' });
-  return {
-    key,
-    workspaceId: space.workspaceId,
-    brandId: brand.body.id as string,
-  };
-}
-type Owner = Awaited<ReturnType<typeof owner>>;
-async function consent(d: Owner, query: string, reconnectAccountId?: string) {
-  const link = await rest(d.key, 'accounts/connect', {
-    brandId: d.brandId,
-    network: 'linkedin',
-    reconnectAccountId,
-  });
-  expect(link.status, JSON.stringify(link.body)).toBe(201);
-  const url = new URL(link.body.connectUrl);
-  expect(url.origin).toBe(origin);
-  const headers = { host: url.host, origin };
-  const screen = await local.app.inject({ url: url.pathname, headers });
-  expect(screen.body).toContain('Continuar a LinkedIn');
-  const cookie = String(screen.headers['set-cookie']).split(';')[0]!;
-  const begin = await local.app.inject({
-    method: 'POST',
-    url: url.pathname,
-    headers: { ...headers, cookie },
-    payload: { csrf: /csrf:'([a-f0-9]+)'/.exec(screen.body)![1] },
-  });
-  expect(begin.statusCode, begin.body).toBe(200);
-  const redirect = new URL(begin.json().redirect);
-  const back = await local.app.inject({
-    url:
-      '/connect/callback?' +
-      query +
-      '&state=' +
-      redirect.searchParams.get('state'),
-    headers: { host: url.host, cookie },
-  });
-  const session = await rest(d.key, 'connect-sessions/' + link.body.id);
-  return { redirect, back, session: session.body };
-}
+const rest: Journey['rest'] = (...input) => journey.rest(...input);
+const owner: Journey['owner'] = () => journey.owner();
+const consent: Journey['consent'] = (...input) => journey.consent(...input);
+const publisher: Journey['publisher'] = (d) => journey.publisher(d);
 async function connected() {
   const d = await owner();
   const { seen, client } = provider();
@@ -182,51 +118,7 @@ async function connected() {
     200,
   );
   const accountId = session.accountId as string;
-  const agent = await rest(d.key, 'agents', { name: 'publisher' });
-  const agentId = agent.body.id as string;
-  const issued = await rest(d.key, 'api-keys', { agentId, name: 'pilot' });
-  for (const action of [
-    'accounts:read',
-    'posts:write',
-    'posts:read',
-    'publications:read',
-    'publish',
-  ])
-    await rest(d.key, 'grants', {
-      brandId: d.brandId,
-      agentId,
-      action,
-      autonomy: 'direct',
-    });
-  await rest(
-    d.key,
-    'brands/' + d.brandId + '/autonomy/' + agentId,
-    { default: 'direct' },
-    'PUT',
-  );
-  const worker = new Execution(
-    local.database,
-    new SimulatedGateway(),
-    { grace: 900, late: 60, perMinute: 600 },
-    new SocialClients([client]),
-  );
-  async function publish(content: object) {
-    const sent = await rest(issued.body.secret, 'publish', {
-      brandId: d.brandId,
-      content,
-      targets: [{ network: 'linkedin' }],
-    });
-    expect(sent.status, JSON.stringify(sent.body)).toBe(202);
-    const { id } = sent.body.publications[0];
-    const job = {
-      id,
-      workspaceId: d.workspaceId,
-      environment: 'live' as const,
-      version: 1,
-    };
-    await Promise.all([worker.run(job), worker.run(job)]);
-    return (await rest(d.key, 'publications/' + id)).body;
-  }
+  const { agent, publish } = await publisher(d);
   return {
     ...d,
     seen,
@@ -234,7 +126,7 @@ async function connected() {
     redirect,
     accountId,
     publish,
-    agent: issued.body.secret as string,
+    agent,
   };
 }
 
