@@ -107,6 +107,9 @@ export class LinkedInClient extends SocialClient<LinkedInSession> {
   canRefresh() {
     return false;
   }
+  override accessEndsAt(session: LinkedInSession) {
+    return new Date(session.expiresAt);
+  }
   async refresh(): Promise<LinkedInSession> {
     throw new Error('LinkedIn requires a new consent');
   }

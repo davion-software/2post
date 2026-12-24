@@ -578,6 +578,7 @@ async function saveSession(
       accountId: id,
       sealed,
       canUpload: client.canUpload(oauth),
+      accessEndsAt: client.accessEndsAt(oauth, s.now),
     });
   }
 }

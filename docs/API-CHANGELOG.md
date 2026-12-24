@@ -2,6 +2,14 @@
 
 La versión corresponde a `info.version` de la referencia que genera `pnpm openapi:generate`. Hasta la 1.0.0 puede haber cambios incompatibles, que se anotan aquí.
 
+## 0.3.0 · 24 de diciembre de 2026
+
+**Compatible**
+
+- Las cuentas incluyen `accessExpiresAt` cuando se conoce la fecha en que habrá que reconectarlas.
+- Validar, programar o reprogramar para después de esa fecha añade el aviso `account_access_expires` en `warnings`.
+- `account.reconnect_required` también se emite siete días antes, con `status: "active"` y `accessExpiresAt`. La cuenta sigue funcionando: comprueba `status` antes de darla por perdida.
+
 ## 0.2.0 · 24 de diciembre de 2026
 
 **Requiere cambios en el cliente**

@@ -8,6 +8,7 @@ import {
   socialAccounts,
 } from '../../../modules/workspaces/brands.schema.js';
 import {
+  credentials,
   policies,
   exceptions,
 } from '../../../modules/publishing/publishing.schema.js';
@@ -327,9 +328,11 @@ export async function directory(tx: Tx, actor: Principal): Promise<Directory> {
       externalId: socialAccounts.externalId,
       isDefault: socialAccounts.isDefault,
       accountType: socialAccounts.accountType,
+      accessExpiresAt: credentials.accessEndsAt,
       draftOnly: sql<boolean>`coalesce(${exceptions.autonomy},${policies.autonomy},'draft_only')='draft_only'`,
     })
     .from(socialAccounts)
+    .leftJoin(credentials, eq(credentials.accountId, socialAccounts.id))
     .leftJoin(
       policies,
       and(

@@ -88,6 +88,10 @@ export abstract class SocialClient<S extends SocialSession = SocialSession> {
   abstract canUpload(session: S): boolean;
   // Sin renovación, la cuenta necesita otro consentimiento al caducar.
   abstract canRefresh(session: S): boolean;
+  // Cuándo hará falta otro consentimiento, aunque se renueven los tokens.
+  accessEndsAt(_session: S, _consentedAt: Date): Date | undefined {
+    return undefined;
+  }
   abstract refresh(session: S): Promise<S>;
   abstract publish(
     session: S,

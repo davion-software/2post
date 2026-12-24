@@ -37,6 +37,12 @@ export class BlueskyClient extends SocialClient<OAuthSession> {
   canRefresh() {
     return true;
   }
+  // AT Protocol recomienda dos semanas como máximo para un cliente sin clave propia.
+  override accessEndsAt(session: OAuthSession, consentedAt: Date) {
+    return session.authMethod === 'none'
+      ? new Date(+consentedAt + 14 * 86400000)
+      : undefined;
+  }
   get metadata() {
     if (!this.origin.startsWith('https://')) return;
     return this.sdk.oauth.blueskyOAuthClientMetadata({

@@ -1073,7 +1073,7 @@ El snapshot del evento contiene metadata pública mínima y versión; no incluye
 | `publication.cancelled` | Cancelada (incluye `cancelReason`) |
 | `publication.missed` | Programada no enviada por superar la ventana de tolerancia (EXE-11) |
 | `account.connected` | Cuenta conectada o reconectada |
-| `account.reconnect_required` | Cuenta requiere reconexión |
+| `account.reconnect_required` | Cuenta requiere reconexión. Con `status: active`, aviso de que perderá el acceso en `accessExpiresAt` |
 | `account.disconnected` | Cuenta desconectada |
 
 **WHK-08 [M]** `GET /v1/events` con `type`, `after` (cursor) y `limit` permite recuperar eventos perdidos. Retención 30 días *(propuesta)*.

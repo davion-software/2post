@@ -108,6 +108,23 @@ export async function accountEvent(
     id,
   );
 }
+// Mismo evento que al perder el acceso. La cuenta sigue activa y accessExpiresAt indica el plazo.
+export async function accessWarning(tx: Tx, id: string, accessExpiresAt: Date) {
+  const [a] = await tx
+    .select()
+    .from(socialAccounts)
+    .where(eq(socialAccounts.id, id));
+  if (!a?.active) return;
+  const { version, network } = a;
+  await emit(
+    tx,
+    a,
+    'account.reconnect_required',
+    { id, status: 'active', version, network, accessExpiresAt },
+    { type: 'system' },
+    id,
+  );
+}
 export async function publicationEvent(
   tx: Tx,
   p: Delivery,

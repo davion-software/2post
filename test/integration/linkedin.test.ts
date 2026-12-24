@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vite-plus/test';
-import { hashtags, LinkedInClient } from '../helpers/compiled.js';
+import { hashtags, LinkedInClient, warnExpiring } from '../helpers/compiled.js';
 import { sourcePhoto } from '../helpers/photo.js';
 import { pilot } from '../helpers/pilot.js';
 import { socialJourney, type Journey } from '../helpers/social-journey.js';
@@ -291,6 +291,89 @@ it('pide otro consentimiento al caducar los 60 días y recupera la misma cuenta'
     status: 'completed',
     accountId: d.accountId,
   });
+});
+
+it('avisa al programar fuera de plazo y emite un evento antes de caducar, sin repetirlo', async () => {
+  const d = await connected();
+  const day = 86400000;
+  const at = (days: number) => new Date(Date.now() + days * day).toISOString();
+  const detail = (await rest(d.key, 'accounts/' + d.accountId)).body;
+  const ends = Date.parse(detail.accessExpiresAt);
+  expect(Math.abs(ends - Date.now() - 60 * day)).toBeLessThan(300000);
+  const list = (await rest(d.key, 'accounts?brandId=' + d.brandId)).body;
+  expect(list.data[0].accessExpiresAt).toBe(detail.accessExpiresAt);
+
+  const agents = (await rest(d.key, 'agents')).body.data;
+  for (const action of ['schedule', 'reschedule'])
+    await rest(d.key, 'grants', {
+      brandId: d.brandId,
+      agentId: agents[0].id,
+      action,
+      autonomy: 'direct',
+    });
+  const plan = (scheduledAt?: string) => ({
+    brandId: d.brandId,
+    content: { text: 'Aniversario' },
+    targets: [{ network: 'linkedin' }],
+    scheduledAt,
+  });
+  const validate = async (when?: string) =>
+    (await rest(d.agent, 'publish/validate', plan(when))).body;
+  expect((await validate()).targets[0].warnings).toEqual([]);
+  expect((await validate(at(59))).targets[0].warnings).toEqual([]);
+  const late = await validate(at(61));
+  const warning = {
+    code: 'account_access_expires',
+    accessExpiresAt: detail.accessExpiresAt,
+  };
+  expect(late).toMatchObject({ decision: 'direct' });
+  expect(late.targets[0].warnings).toEqual([warning]);
+
+  const notices = async () =>
+    (await rest(d.key, 'events?type=account.reconnect_required')).body.data.map(
+      (e: { data: { object: object } }) => e.data.object,
+    );
+  const warn = (days: number) =>
+    local.database.db.transaction((tx) =>
+      warnExpiring(tx, new Date(Date.now() + days * day)),
+    );
+  await warn(0);
+  expect(await notices()).toEqual([]);
+  const sent = await rest(d.agent, 'publish', plan(at(61)));
+  expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+  await warn(52);
+  expect(await notices()).toEqual([]);
+  await Promise.all([warn(54), warn(54)]);
+  await warn(55);
+  expect(await notices()).toEqual([
+    expect.objectContaining({
+      id: d.accountId,
+      network: 'linkedin',
+      status: 'active',
+      accessExpiresAt: detail.accessExpiresAt,
+    }),
+  ]);
+  expect((await rest(d.key, 'accounts/' + d.accountId)).body.status).toBe(
+    'active',
+  );
+
+  // Reconectar inicia otro plazo, y adelantar el envío retira el aviso.
+  const other = provider();
+  other.seen.sub = 'Ab_1-c';
+  await consent(d, 'code=sample', d.accountId);
+  await warn(0);
+  expect(await notices()).toHaveLength(1);
+  await warn(54);
+  expect(await notices()).toHaveLength(2);
+  const id = sent.body.publications[0].id as string;
+  const moved = await local.app.inject({
+    method: 'PATCH',
+    url: '/v1/publications/' + id,
+    headers: { authorization: 'Bearer ' + d.agent, 'if-match': '"1"' },
+    payload: { scheduledAt: at(5) },
+  });
+  expect(moved.statusCode, moved.body).toBe(200);
+  expect(moved.json().snapshot.warnings).toEqual([]);
 });
 
 it('distingue el rechazo de la persona y un permiso incompleto', async () => {

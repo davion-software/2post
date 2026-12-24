@@ -107,6 +107,9 @@ function describeTarget(row: Target) {
         t.warnings?.some((w) => w.code === 'media_resized')
           ? 'imagen reducida'
           : undefined,
+        t.warnings?.some((w) => w.code === 'account_access_expires')
+          ? 'la cuenta caduca antes de la hora: hay que reconectarla'
+          : undefined,
         t.imageSource ? 'variante con aprobación humana' : undefined,
         link,
       ].filter(Boolean),

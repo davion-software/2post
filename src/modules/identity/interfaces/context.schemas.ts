@@ -97,6 +97,8 @@ const account = brandSchema.omit({ version: true }).extend({
   status: z.enum(['active', 'reconnect_required', 'disconnected']),
   externalId: z.string().optional(),
   isDefault: z.boolean(),
+  // Fecha prevista en que habrá que reconectar la cuenta, si se conoce.
+  accessExpiresAt: z.iso.datetime().optional(),
 });
 const list = <T extends z.ZodType>(item: T) =>
   z.strictObject({ data: z.array(item), nextCursor: z.string().nullable() });

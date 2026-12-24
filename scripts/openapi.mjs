@@ -375,7 +375,7 @@ export const document = {
   openapi: '3.1.1',
   info: {
     title: '2post API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
       'Publica y programa contenido en varias redes. Una clave 2p_test_ nunca publica en redes reales. Las listas devuelven 20 elementos por página, 100 como máximo: repite con nextCursor hasta que sea null.',
   },

@@ -1,6 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
-import { TokenStore } from '../adapters/postgres/publishing/tokens.js';
+import {
+  TokenStore,
+  warnExpiring,
+} from '../adapters/postgres/publishing/tokens.js';
 import { reliability } from '../adapters/postgres/reliability.js';
 import { purgeExpired } from '../adapters/postgres/retention.js';
 import { LoopWatch } from './loop-watch.js';
@@ -34,6 +37,14 @@ export class WorkerService implements OnModuleDestroy {
         collectImages(tx, environment, await clock(tx)),
       );
     this.lastCleanup = Date.now();
+  }
+  private lastWarning = 0;
+  private async warnAccounts() {
+    if (Date.now() - this.lastWarning < 60000) return;
+    this.lastWarning = Date.now();
+    await this.database.db.transaction(async (tx) =>
+      warnExpiring(tx, await clock(tx)),
+    );
   }
   private readonly closing = new AbortController();
   private nextPurge = 0;
@@ -179,6 +190,9 @@ export class WorkerService implements OnModuleDestroy {
               ...schedulers.map((s) => s.tick().catch(reportError)),
               this.cleanMedia().catch((error: unknown) =>
                 this.logger.failure('Media cleanup failure', error),
+              ),
+              this.warnAccounts().catch((error: unknown) =>
+                this.logger.failure('Account warning failure', error),
               ),
             ]),
           )

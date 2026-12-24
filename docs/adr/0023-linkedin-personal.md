@@ -6,7 +6,7 @@ Cada red en `live` tiene un cliente con las mismas operaciones de autorización,
 
 LinkedIn impone tres diferencias:
 
-- **Consentimiento cada 60 días.** LinkedIn reserva los [tokens de renovación](https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens) a socios aprobados. Al caducar el acceso, el worker marca la cuenta como `reconnect_required`, libera la plaza y falla el envío con `account_reconnect_required` sin llamar a la red. Un envío programado para después de la caducidad fallará si nadie reconecta antes.
+- **Consentimiento cada 60 días.** LinkedIn reserva los [tokens de renovación](https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens) a socios aprobados. Al caducar el acceso, el worker marca la cuenta como `reconnect_required`, libera la plaza y falla el envío con `account_reconnect_required` sin llamar a la red. Un envío programado para después de la caducidad fallará si nadie reconecta antes. La validación lo advierte y siete días antes se emite un evento.
 - **Sin PKCE.** La [guía de autorización](https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow) no lo documenta para aplicaciones web. El canje se protege con el secreto de la aplicación, el `state` de un solo uso y la cookie que vincula el navegador.
 - **Consulta de imagen opcional.** El worker espera a que LinkedIn procese la imagen. Si el permiso de miembro no permite consultarla, continúa y la respuesta de creación decide el resultado.
 

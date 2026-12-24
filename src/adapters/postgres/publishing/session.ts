@@ -21,7 +21,10 @@ import {
   type Payload,
 } from '../../../modules/publishing/publishing.contracts.js';
 import { type Tx } from '../access/directory.js';
-import { receipts } from '../../../modules/publishing/publishing.schema.js';
+import {
+  credentials,
+  receipts,
+} from '../../../modules/publishing/publishing.schema.js';
 import type { Destination } from '../../../modules/publishing/domain/plan.js';
 
 export function hash(input: unknown) {
@@ -101,8 +104,10 @@ export async function session(
       externalId: socialAccounts.externalId,
       isDefault: socialAccounts.isDefault,
       version: socialAccounts.version,
+      accessExpiresAt: credentials.accessEndsAt,
     })
     .from(socialAccounts)
+    .leftJoin(credentials, eq(credentials.accountId, socialAccounts.id))
     .where(
       and(
         eq(socialAccounts.environment, data.actor.environment),
@@ -123,6 +128,7 @@ export async function session(
     brands: visible,
     accounts: accounts.map((a) => ({
       ...a,
+      accessExpiresAt: a.accessExpiresAt ?? undefined,
       network: network.parse(a.network),
     })),
     requirements: [],

@@ -140,6 +140,7 @@ export type Account = Omit<Brand, 'version'> & {
   disconnectedAt?: Date | null;
   externalId?: string | null;
   isDefault: boolean;
+  accessExpiresAt?: Date | null;
   accountType: 'personal' | 'organization';
 };
 export type Workspace = {
@@ -391,9 +392,13 @@ export function listAccounts(
         disconnectedAt,
         externalId,
         draftOnly: _draftOnly,
+        accessExpiresAt,
         ...a
       }) => ({
         ...(externalId ? { externalId } : {}),
+        ...(accessExpiresAt
+          ? { accessExpiresAt: accessExpiresAt.toISOString() }
+          : {}),
         ...a,
         status: disconnectedAt
           ? 'disconnected'

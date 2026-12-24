@@ -61,6 +61,8 @@ function show(data){
  if(resized)line(card,'p','Imagen reducida para '+t.network+' · Antes '+resized.from.width+' × '+resized.from.height);
  line(card,'p',picture.alt?'Texto alternativo · '+picture.alt:'Sin texto alternativo');
  }
+ const ending=t.warnings.find(w=>w.code==='account_access_expires');
+ if(ending)line(card,'p','La cuenta perderá el acceso antes de esta hora, el '+new Date(ending.accessExpiresAt).toLocaleString('es',{timeZone:t.timeZone||'UTC'})+'. Reconéctala para que el envío no falle.');
  if(t.network==='x')line(card,'small',t.xChargeMicros?'Coste en X · USD '+(t.xChargeMicros/1000000).toFixed(2):'Simulación de X · USD '+(t.simulatedXChargeMicros/1000000).toFixed(2)+' · Cargo real USD 0,00');
  const zone=t.timeZone||'UTC';
  line(card,'strong',data.operation==='cancel_publication'?'Cancelar este envío':t.scheduledAt?new Date(t.scheduledAt).toLocaleString('es',{timeZone:zone})+' · '+zone:'Inmediato al aprobar');

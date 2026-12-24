@@ -25,6 +25,7 @@ export type Destination = {
   isDefault: boolean;
   name: string;
   version: number;
+  accessExpiresAt?: Date;
 };
 export type Authorization = {
   policy: Policy;
@@ -118,6 +119,24 @@ export function authorize(auth: Authorization, action: string, id: string) {
     grantIds: grants.map((g) => g.id).sort(),
   };
 }
+// Avisa sin bloquear: la cuenta se puede reconectar antes de la hora.
+export function withExpiryWarning(
+  warnings: unknown[],
+  { accessExpiresAt }: Pick<Destination, 'accessExpiresAt'>,
+  scheduledAt: string | null,
+) {
+  const code = 'account_access_expires';
+  const others = warnings.filter(
+    (w) => !(w && typeof w === 'object' && 'code' in w && w.code === code),
+  );
+  if (
+    !accessExpiresAt ||
+    !scheduledAt ||
+    new Date(scheduledAt) < accessExpiresAt
+  )
+    return others;
+  return [...others, { code, accessExpiresAt: accessExpiresAt.toISOString() }];
+}
 // Una persona acepta cada uso de una variante, también con autonomía directa.
 export function approvalFor(autonomy: Level, variantOf?: ImageInfo) {
   return {
@@ -180,6 +199,7 @@ export function preview(
       ...schedule,
       ...resolved,
       ...validation,
+      warnings: withExpiryWarning(validation.warnings, a, schedule.scheduledAt),
       ...approvalFor(authority.autonomy, validation.imageSource),
     };
   });

@@ -611,6 +611,9 @@ export const credentials = pgTable(
     accountId: uuid('social_account_id').notNull().unique(),
     sealed: text('sealed_session').notNull(),
     canUpload: boolean('can_upload_images'),
+    // Fin previsto del consentimiento. Nulo si la red permite renovarlo sin límite conocido.
+    accessEndsAt: date('access_ends_at'),
+    warnedAt: date('expiry_warned_at'),
     lease: uuid('refresh_token_id'),
     leaseUntil: date('refresh_until'),
   },

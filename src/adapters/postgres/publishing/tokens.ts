@@ -1,5 +1,5 @@
 import { lockSubscription } from '../capacity.js';
-import { accountEvent } from './events.js';
+import { accessWarning, accountEvent } from './events.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
@@ -73,6 +73,28 @@ export async function revoke(tx: Tx, accountId: string, revision: Revision) {
     channel: 'operator',
   });
   return true;
+}
+// Avisa una vez por consentimiento, siete días antes. Al programar fuera de plazo ya se advierte.
+// No cambia la versión: identifica la rotación de tokens en curso.
+export async function warnExpiring(tx: Tx, now: Date) {
+  const { rows } = await tx.execute<{
+    id: string;
+    account: string;
+    ends: Date;
+  }>(sql`
+ select c.id,c.social_account_id as account,c.access_ends_at as ends
+ from social_credentials c join social_accounts a on a.id=c.social_account_id
+ join brands b on b.id=c.brand_id and b.status='active'
+ where a.active and c.expiry_warned_at is null and c.access_ends_at<=${now}::timestamptz+interval '7 days'
+ order by c.access_ends_at limit 100 for update of c skip locked`);
+  for (const row of rows) {
+    await accessWarning(tx, row.account, new Date(row.ends));
+    await tx
+      .update(credentials)
+      .set({ warnedAt: now, updatedAt: now })
+      .where(eq(credentials.id, row.id));
+  }
+  return rows.length;
 }
 type Row = typeof credentials.$inferSelect;
 export type Revision = Pick<Row, 'id' | 'version'>;

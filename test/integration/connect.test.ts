@@ -319,6 +319,13 @@ async function live() {
 it('cifra el grant, serializa dos renovaciones y descarta una respuesta perdida sin reutilizar el token', async () => {
   const { scope, key, accountId, calls, client } = await live();
   const store = new TokenStore(local.database, new SocialClients([client]));
+  const deadline = async () =>
+    (await rest(key, 'accounts/' + accountId)).json().accessExpiresAt as string;
+  const before = await deadline();
+  // Sin clave propia, la sesión completa dura dos semanas aunque se renueven los tokens.
+  expect(
+    Math.abs(Date.parse(before) - Date.now() - 14 * 86400000),
+  ).toBeLessThan(300000);
   const [one, two] = await Promise.all([
     store.get(scope, accountId),
     store.get(scope, accountId),
@@ -345,6 +352,7 @@ it('cifra el grant, serializa dos renovaciones y descarta una respuesta perdida 
     renewed[0].version,
   );
   expect(calls.tokens).toBe(3);
+  expect(await deadline()).toBe(before);
   calls.rotateLost = true;
   await expect(store.get(scope, accountId, renewed[0])).rejects.toThrow();
   await expect(store.get(scope, accountId)).rejects.toThrow();

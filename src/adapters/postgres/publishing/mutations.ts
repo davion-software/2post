@@ -16,6 +16,7 @@ import {
 import {
   timing,
   approvalFor,
+  withExpiryWarning,
   authorize,
   allowSend,
   type Snapshot,
@@ -131,6 +132,11 @@ async function build(
     accountVersion: a.version,
   };
   await prepare(s, c, p, snapshot);
+  snapshot.warnings = withExpiryWarning(
+    snapshot.warnings,
+    a,
+    snapshot.scheduledAt,
+  );
   // Cancelar no envía la variante. Sin agente, decide la persona que administra el espacio.
   const variantOf =
     agent && action !== 'cancel' ? snapshot.imageSource : undefined;

@@ -12,6 +12,7 @@ type Failure =
   | 'Credential restore failure'
   | 'Credential refresh failure'
   | 'Media cleanup failure'
+  | 'Account warning failure'
   | 'Retention failure'
   | 'Webhook worker failure'
   | 'Worker database probe failure'
