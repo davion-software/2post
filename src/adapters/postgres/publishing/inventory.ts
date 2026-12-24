@@ -190,11 +190,16 @@ async function copyAssets(tx: Tx, b: Scope, data: Items, refs: Ids) {
       .returning({ id: socialAccounts.id });
     if (!inserted) fail('transfer_identity_conflict', 409);
   }
-  for (const m of data.media) {
+  // Las variantes van después de su imagen de partida.
+  const ordered = data.media.toSorted(
+    (x, y) => +!!x.sourceMediaId - +!!y.sourceMediaId,
+  );
+  for (const m of ordered) {
+    const source = m.sourceMediaId && refs.local(m.sourceMediaId);
     const id = refs.local(m.id);
     const result =
-      await tx.execute(sql`insert into media_assets(id,workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,saved_at,name,tags,expires_at)
- select ${id},${b.workspaceId},environment,${b.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,saved_at,name,tags,
+      await tx.execute(sql`insert into media_assets(id,workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,saved_at,name,tags,source_media_id,transform,expires_at)
+ select ${id},${b.workspaceId},environment,${b.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,saved_at,name,tags,${source},transform,
  greatest(expires_at,clock_timestamp()+interval '7 days',(select max(p.updated_at)+interval '90 days' from media_uses u join publications p on p.id=u.publication_id where u.media_id=${m.id}))
  from media_assets where id=${m.id} and status='ready' and sha256=${m.sha256}`);
     if (!result.rowCount) fail('transfer_changed', 409);

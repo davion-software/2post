@@ -7,6 +7,11 @@ import {
   copyImage,
   copyScopes,
   getImage,
+  imageInfo,
+  imageScope,
+  privateImage,
+  variantSource,
+  type ImageOrigin,
   finishImage,
   listImages,
   reserveImage,
@@ -16,6 +21,7 @@ import { ImageSlots } from '../../image-slots.js';
 import {
   decodeImage,
   prepareImage,
+  prepareVariant,
   type PreparedImage,
 } from '../../prepare-image.js';
 import { imageSource } from '../../image-source.js';
@@ -276,14 +282,43 @@ export class PostgresPublishing extends Publishing {
       { sourceHost: url.hostname, sourceSha256 },
     );
   }
+  private async variant(
+    ctx: RequestContext,
+    cmd: PublishingRequest,
+    initial: Authority,
+  ) {
+    const c = checkCommand(cmd);
+    if (c.op !== 'prepare_image_variant') missing();
+    const sourceMediaId = c.params.mediaId!;
+    let input: { payload: Buffer; altText?: string } | undefined;
+    return this.saveImage(
+      ctx,
+      initial,
+      c,
+      c,
+      () => prepareVariant(input!.payload, c.body, input!.altText),
+      { sourceMediaId, transform: c.body },
+      async (s, b) => {
+        const row = await variantSource(s, b, sourceMediaId);
+        if (input) return;
+        const payload =
+          (await privateImage(s.tx, b, imageInfo(row))) ?? missing();
+        input = { payload, altText: row.altText ?? undefined };
+      },
+    );
+  }
   // Comprueba el permiso y el recibo antes de preparar la imagen, y otra vez al guardarla.
   private async saveImage(
     ctx: RequestContext,
     initial: Authority,
-    c: PublishingCommand<'upload_image' | 'import_image'>,
+    c: PublishingCommand<
+      'upload_image' | 'import_image' | 'prepare_image_variant'
+    >,
     intent: PublishingRequest,
     prepare: () => Promise<PreparedImage>,
-    source?: { sourceHost: string; sourceSha256: string },
+    source?: ImageOrigin,
+    // Se ejecuta en las dos transacciones: antes de preparar la imagen y al guardarla.
+    check?: (s: Session, b: Scope) => Promise<void>,
   ) {
     const endpoint = endpoints[c.op];
     const { status } = endpoint;
@@ -293,17 +328,23 @@ export class PostgresPublishing extends Publishing {
           this.access(tx, ctx),
         );
         const s = await this.openSession(tx, view, ctx);
-        const b = scopeFor(s, c.body.brandId);
+        const b =
+          c.op === 'prepare_image_variant'
+            ? await imageScope(s, c.params.mediaId!)
+            : scopeFor(s, c.body.brandId);
         need(s, b, 'posts:write');
         return fn(s, b);
       });
-    const replay = await withAccess(
-      async (s, b) => (await lookupReceipt(s, b, intent))?.response,
-    );
+    const replay = await withAccess(async (s, b) => {
+      const receipt = await lookupReceipt(s, b, intent);
+      if (!receipt?.response) await check?.(s, b);
+      return receipt?.response;
+    });
     if (replay) return { status, data: results[c.op].parse(replay) };
     const prepared = await prepare();
     return withAccess(async (s, b) => {
       const data = await once(s, b, intent, status, async () => {
+        await check?.(s, b);
         const row = await reserveImage(s, b, prepared, source);
         return finishImage(s, b, row.id, prepared);
       });
@@ -338,7 +379,7 @@ export class PostgresPublishing extends Publishing {
       // Con las marcas, la clave y los permisos fijos, se decide otra vez.
       const { s } = await open();
       const data = await once(s, to, c, status, () =>
-        copyImage(s, from, to, c.params.mediaId!),
+        copyImage(s, from, to, c),
       );
       return {
         status,
@@ -370,6 +411,8 @@ export class PostgresPublishing extends Publishing {
           initial,
         ),
       );
+    if (command.op === 'prepare_image_variant')
+      return this.uploads.run(() => this.variant(ctx, command, initial));
     if (command.op === 'copy_media') return this.copyMedia(ctx, command);
     const execute = async (tx: Tx) => {
       const endpoint: Endpoint = endpoints[command.op];

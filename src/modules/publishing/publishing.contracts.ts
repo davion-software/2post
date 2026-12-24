@@ -45,6 +45,17 @@ const label = (max: number) =>
     .refine((v) => !/[\p{Cc}\ud800-\udfff]/u.test(v));
 const imageName = label(120);
 const imageTag = label(40).toLowerCase();
+const side = z.int().min(1).max(20000);
+const imageChanges = z.strictObject({
+  mimeType: mimeType.optional(),
+  maxWidth: side.optional(),
+  maxHeight: side.optional(),
+  background: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+});
+export type ImageChanges = z.infer<typeof imageChanges>;
 const mediaRef = z.strictObject({ mediaId: id, altText });
 export type MediaRef = z.infer<typeof mediaRef>;
 export type ImageInfo = {
@@ -382,15 +393,28 @@ export const endpoints = {
     description:
       'Guarda una imagen en la biblioteca con saved=true para que no caduque, o la retira con saved=false. Cambia también su nombre y etiquetas. tags sustituye la lista completa. No modifica la imagen ni los envíos que la usan.',
   },
+  prepare_image_variant: {
+    method: 'POST',
+    path: 'media/:mediaId/variants',
+    scope: 'posts:write',
+    status: 201,
+    idempotent: true,
+    schema: imageChanges,
+    description:
+      'Crea otra versión de una imagen con menos dimensiones o en otro formato, sin recortar ni ampliar. Úsala solo si el usuario la pide o si la imagen no sirve para una red, por ejemplo WebP en LinkedIn. Devuelve otro mediaId y no cambia la original ni los borradores. background, en formato #RRGGBB, rellena la transparencia al convertir a JPEG. Todo envío con una variante exige aprobación humana, aunque el agente publique directamente.',
+  },
   copy_media: {
     method: 'POST',
     path: 'media/:mediaId/copies',
     scope: 'media:export',
     status: 201,
     idempotent: true,
-    schema: z.strictObject({ destinationBrandId: id }),
+    schema: z.strictObject({
+      destinationBrandId: id,
+      includeSources: z.boolean().optional(),
+    }),
     description:
-      'Copia una imagen a otra marca del mismo entorno, incluso de otro espacio. Exige posts:read y media:export en la marca de origen y posts:write en la de destino. La copia tiene su propio mediaId, nace temporal, no lleva nombre ni etiquetas y ocupa almacenamiento en el espacio de destino. Dentro de la misma marca reutiliza el mediaId.',
+      'Copia una imagen a otra marca del mismo entorno, incluso de otro espacio. Exige posts:read y media:export en la marca de origen y posts:write en la de destino. La copia tiene su propio mediaId, nace temporal, no lleva nombre ni etiquetas y ocupa almacenamiento en el espacio de destino. Dentro de la misma marca reutiliza el mediaId. Copiar una variante exige includeSources: true y copia también su imagen de partida.',
   },
   list_networks: {
     method: 'GET',
@@ -731,9 +755,13 @@ const reducedImage = imageInfo.omit({ mediaId: true, mimeType: true });
 // Copia más pequeña para las redes donde no cabe la imagen preparada.
 export type StoredImage = ImageInfo & {
   reduced?: z.infer<typeof reducedImage>;
+  // Imagen de partida, si es una variante.
+  source?: ImageInfo;
 };
 const snapshot = z.looseObject({
   image: imageInfo.optional(),
+  imageSource: imageInfo.optional(),
+  approvalReason: z.literal('media_variant').optional(),
   accountId: id,
   network,
   content: fields,
@@ -906,6 +934,8 @@ const imageSchema = imageInfo.extend({
   metadataStripped: z.literal(true),
   resizedFrom: z.strictObject({ width: version, height: version }).optional(),
   reduced: reducedImage.optional(),
+  sourceMediaId: id.optional(),
+  transform: imageChanges.optional(),
   altText,
   expiresAt: z.iso.datetime().nullable(),
   retentionReasons: z.array(z.string()),
@@ -1004,7 +1034,8 @@ export const results: Record<Operation, z.ZodObject> = {
   get_media: imageSchema,
   list_media: z.strictObject({ data: z.array(imageSchema), nextCursor }),
   update_media: imageSchema,
-  copy_media: imageSchema,
+  prepare_image_variant: imageSchema,
+  copy_media: imageSchema.extend({ addedBytes: version.optional() }),
   list_networks: z.strictObject({
     data: z.array(
       z.looseObject({

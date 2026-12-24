@@ -48,6 +48,7 @@ it('authorizes every request to the compiled API and returns one context through
       'get_media',
       'list_media',
       'update_media',
+      'prepare_image_variant',
       'copy_media',
       'list_events',
       'get_event',

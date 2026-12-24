@@ -42,7 +42,7 @@ it('describes the health results with the same closed schemas used by REST and t
   expect(new Set(operations.map((o) => o.operationId)).size).toBe(
     operations.length,
   );
-  expect(operations).toHaveLength(68);
+  expect(operations).toHaveLength(69);
   expect(JSON.stringify(paths)).not.toMatch(
     /keyDigest|pepperKeyId|OPERATOR_DATABASE_URL/,
   );

@@ -111,3 +111,6 @@ export const { initSentry, captureFailure, captureAlert, flushSentry } =
 export const { imageSource } = requireCompiled(
   '../../dist/adapters/image-source.js',
 ) as typeof import('../../dist/adapters/image-source.js');
+export const { operateReviewer } = requireCompiled(
+  '../../dist/adapters/postgres/publishing/webauthn.js',
+) as typeof import('../../dist/adapters/postgres/publishing/webauthn.js');

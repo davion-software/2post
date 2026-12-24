@@ -46,7 +46,9 @@ function rest(
     headers: {
       authorization: 'Bearer ' + key,
       ...(method === 'PATCH' ? { 'if-match': '"1"' } : {}),
-      ...(path === 'publish' || path.endsWith('/replay')
+      ...(path === 'publish' ||
+      path.endsWith('/replay') ||
+      path.endsWith('/variants')
         ? { 'idempotency-key': intent }
         : {}),
     },
@@ -342,6 +344,14 @@ it('congela la marca, reanuda la copia y entrega solo inventario e historial sin
     payload: library,
   });
   expect(kept.statusCode, kept.body).toBe(200);
+  const variant = await rest(
+    d.key,
+    'media/' + mediaId + '/variants',
+    { mimeType: 'image/png' },
+    'POST',
+    randomUUID(),
+  );
+  expect(variant.statusCode, variant.body).toBe(201);
   const pending = await rest(d.key, 'publish', {
     ...d.input,
     content: { text: 'Por revisar', media: [{ mediaId }] },
@@ -435,6 +445,17 @@ it('congela la marca, reanuda la copia y entrega solo inventario e historial sin
     expect.objectContaining({
       ...library,
       mediaId: draft.content.media[0].mediaId,
+    }),
+  ]);
+  const temporary = await rest(
+    client,
+    'media?saved=false&brandId=' + destinationId,
+  );
+  expect(temporary.json().data).toEqual([
+    expect.objectContaining({
+      sha256: variant.json().sha256,
+      sourceMediaId: draft.content.media[0].mediaId,
+      transform: { mimeType: 'image/png' },
     }),
   ]);
   expect(

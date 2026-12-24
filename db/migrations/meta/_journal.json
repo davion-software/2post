@@ -148,6 +148,13 @@
       "when": 1798141882537,
       "tag": "0020_image_library",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798144328263,
+      "tag": "0021_image_variants",
+      "breakpoints": true
     }
   ]
 }

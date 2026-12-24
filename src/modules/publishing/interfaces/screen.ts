@@ -3,7 +3,7 @@ export function screen(nonce: string) {
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Revisión de publicación · 2post</title>
 <style nonce="${nonce}">
-*{box-sizing:border-box}body{margin:0;color:#13292c;background:#f5f6f3;font:16px/1.55 system-ui,sans-serif}main{max-width:720px;margin:0 auto;padding:32px 20px}header,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-bottom:24px;border-bottom:1px solid #d2dcd7}b{font-size:25px;letter-spacing:-1.6px}small{font-size:13px;color:#405857}h1{font-size:clamp(26px,6vw,36px);line-height:1.15;letter-spacing:-.04em;margin:32px 0 10px}article{background:white;border:1px solid #d7dfdb;border-radius:14px;padding:20px;margin:16px 0}h2{font-size:18px;margin:0}p{overflow-wrap:anywhere}article img{max-width:100%;height:auto;display:block;margin:12px 0}article p{white-space:pre-wrap}button,input,textarea{font:inherit;border:1px solid #bbc9c4;border-radius:9px;padding:11px 16px}button{background:#075c52;color:white;border:0;cursor:pointer;font-weight:600}button:disabled{opacity:.5}textarea,input{display:block;width:100%;margin:8px 0 16px;background:white}#reject{background:#fce2dc;color:#922f1c}details{margin-top:34px}summary{cursor:pointer}#message{font-weight:600}small{overflow-wrap:anywhere}button:focus-visible{outline:3px solid #e7a73d;outline-offset:4px}
+*{box-sizing:border-box}body{margin:0;color:#13292c;background:#f5f6f3;font:16px/1.55 system-ui,sans-serif}main{max-width:720px;margin:0 auto;padding:32px 20px}header,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-bottom:24px;border-bottom:1px solid #d2dcd7}b{font-size:25px;letter-spacing:-1.6px}small{font-size:13px;color:#405857}h1{font-size:clamp(26px,6vw,36px);line-height:1.15;letter-spacing:-.04em;margin:32px 0 10px}article{background:white;border:1px solid #d7dfdb;border-radius:14px;padding:20px;margin:16px 0}h2{font-size:18px;margin:0}h3{font-size:15px;margin:20px 0 0}p{overflow-wrap:anywhere}article img{max-width:100%;height:auto;display:block;margin:12px 0}article p{white-space:pre-wrap}button,input,textarea{font:inherit;border:1px solid #bbc9c4;border-radius:9px;padding:11px 16px}button{background:#075c52;color:white;border:0;cursor:pointer;font-weight:600}button:disabled{opacity:.5}textarea,input{display:block;width:100%;margin:8px 0 16px;background:white}#reject{background:#fce2dc;color:#922f1c}details{margin-top:34px}summary{cursor:pointer}#message{font-weight:600}small{overflow-wrap:anywhere}button:focus-visible{outline:3px solid #e7a73d;outline-offset:4px}
 </style></head><body><main>
 <header><b>2post</b><small id="environment">Revisión humana</small></header>
 <h1 id="title">Revisar publicación</h1>
@@ -43,10 +43,20 @@ function show(data){
  line(card,'small',t.accountId);line(card,'p',t.content.text);
  if(t.image){
  const picture=document.createElement('img');
+ const draw=(image,node,title)=>{
+ if(title)line(card,'h3',title);
+ node.src=data.images[image.sha256];
+ card.append(node);
+ line(card,'small',image.width+' × '+image.height+' · '+image.mimeType+' · '+image.bytes+' bytes');
+ };
  picture.alt=t.content.media[0].altText||'';
- picture.src=data.images[t.image.sha256];
- card.append(picture);
- line(card,'small',t.image.width+' × '+t.image.height+' · '+t.image.mimeType+' · '+t.image.bytes+' bytes');
+ if(t.imageSource){
+ line(card,'p','Esta imagen es una variante preparada a partir de otra. Compara las dos. Al aprobar aceptas los cambios.');
+ const before=document.createElement('img');
+ before.alt='Imagen de partida';
+ draw(t.imageSource,before,'Imagen de partida · No se envía');
+ }
+ draw(t.image,picture,t.imageSource?'Variante · Se enviará esta':'');
  const resized=t.warnings.find(w=>w.code==='media_resized');
  if(resized)line(card,'p','Imagen reducida para '+t.network+' · Antes '+resized.from.width+' × '+resized.from.height);
  line(card,'p',picture.alt?'Texto alternativo · '+picture.alt:'Sin texto alternativo');

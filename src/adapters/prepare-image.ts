@@ -5,6 +5,7 @@ import { smallestImageLimit } from '../modules/publishing/domain/gateway.js';
 import {
   fail,
   maxImageBytes as max,
+  type ImageChanges,
   type ImageInfo,
   type StoredImage,
   type PublishingCommand,
@@ -98,15 +99,70 @@ export async function prepareImage(
       mimeType,
       altText: body.altText,
       original: main === full ? undefined : { width, height },
-      reduced:
-        main.bytes > smallestImageLimit
-          ? // Sin copia, la imagen sigue sirviendo para las redes donde cabe.
-            await shrink(prepared, main, smallestImageLimit).catch(
-              () => undefined,
-            )
-          : undefined,
+      reduced: await copyForNetworks(prepared, main),
     };
   });
+}
+const maxWebpSide = 16383;
+// Parte de una imagen ya preparada. Hace solo lo pedido: si el resultado no cabe, falla.
+export async function prepareVariant(
+  input: Buffer,
+  changes: ImageChanges,
+  altText?: string,
+): Promise<PreparedImage> {
+  const from = detect(input);
+  const mimeType = changes.mimeType ?? (`image/${from}` as const);
+  const format = mimeType.slice('image/'.length) as Format;
+  if (changes.background && format !== 'jpeg') fail('invalid_request');
+  const source = await inspectSource(input, from);
+  const { maxWidth = source.width, maxHeight = source.height } = changes;
+  const scale = Math.min(1, maxWidth / source.width, maxHeight / source.height);
+  if (format === from && scale === 1) fail('media_variant_unchanged');
+  const target = {
+    ...source,
+    format,
+    lossless: source.lossless && format === 'webp',
+  };
+  const pixels = Math.round(source.pixels * scale ** 2);
+  const limit = maxPixels[target.lossless ? 'losslessWebp' : format];
+  if (pixels > limit) fail('media_too_large', 413, { pixels, limit });
+  const longest = Math.max(source.width, source.height) * scale;
+  if (format === 'webp' && longest > maxWebpSide)
+    fail('media_too_large', 413, { side: longest, limit: maxWebpSide });
+  return converting.run(async () => {
+    const { background } = changes;
+    if (format === 'jpeg' && !background && (await transparent(source)))
+      fail('media_background_required');
+    const main = await encode(target, {
+      width: maxWidth,
+      height: maxHeight,
+      pixels,
+      background,
+    });
+    if (main.bytes > max)
+      fail('media_too_large', 413, { bytes: main.bytes, limit: max });
+    return {
+      ...main,
+      mimeType,
+      altText,
+      reduced: await copyForNetworks({ ...target, input: main.payload }, main),
+    };
+  });
+}
+// Muchas capturas llevan un canal alfa que no usan.
+async function transparent({ input, alpha, pixels }: Source) {
+  if (!alpha) return false;
+  const channel = await sharp(input, { limitInputPixels: pixels })
+    .extractChannel('alpha')
+    .raw()
+    .toBuffer()
+    .catch(() => fail('media_invalid'));
+  return !channel.equals(Buffer.alloc(channel.length, 255));
+}
+async function copyForNetworks(source: Source, main: Encoded) {
+  if (main.bytes <= smallestImageLimit) return undefined;
+  // Sin copia, la imagen sigue sirviendo para las redes donde cabe.
+  return shrink(source, main, smallestImageLimit).catch(() => undefined);
 }
 type Source = {
   input: Buffer;
@@ -114,6 +170,9 @@ type Source = {
   lossless: boolean;
   deep: boolean;
   pixels: number;
+  width: number;
+  height: number;
+  alpha: boolean;
 };
 // Lee solo la cabecera. Rechaza una imagen excesiva antes de decodificarla.
 async function inspectSource(input: Buffer, format: Format): Promise<Source> {
@@ -125,7 +184,16 @@ async function inspectSource(input: Buffer, format: Format): Promise<Source> {
   const pixels = meta.width * meta.height;
   const limit = maxPixels[lossless ? 'losslessWebp' : format];
   if (pixels > limit) fail('media_too_large', 413, { pixels, limit });
-  return { input, format, lossless, deep: meta.depth === 'ushort', pixels };
+  return {
+    input,
+    format,
+    lossless,
+    deep: meta.depth === 'ushort',
+    pixels,
+    width: meta.width,
+    height: meta.height,
+    alpha: meta.hasAlpha,
+  };
 }
 type Encoded = {
   payload: Buffer;
@@ -154,12 +222,24 @@ function optimise(source: Source, copy?: { pixels: number }) {
 }
 async function encode(
   source: Source,
-  copy?: { width: number; pixels: number },
+  copy?: {
+    width: number;
+    height?: number;
+    pixels: number;
+    background?: string;
+  },
 ): Promise<Encoded> {
   const { input, format, lossless, deep, pixels } = source;
   const image = sharp(input, { limitInputPixels: pixels, failOn: 'warning' });
   image.autoOrient().keepIccProfile().timeout({ seconds: 10 });
-  if (copy) image.resize({ width: copy.width });
+  if (copy?.background) image.flatten({ background: copy.background });
+  if (copy)
+    image.resize({
+      width: copy.width,
+      height: copy.height,
+      fit: 'inside',
+      withoutEnlargement: true,
+    });
   if (format === 'jpeg')
     image.jpeg({
       quality: 92,

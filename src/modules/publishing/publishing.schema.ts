@@ -687,6 +687,9 @@ export const images = pgTable(
     savedAt: date('saved_at'),
     name: text('name'),
     tags: text('tags').array().notNull().default([]),
+    // Solo en variantes. El origen es siempre una imagen que no es variante.
+    sourceMediaId: uuid('source_media_id'),
+    transform: jsonb('transform'),
     payload: privateBytes('payload'),
     originalWidth: integer('original_width'),
     originalHeight: integer('original_height'),
@@ -709,6 +712,18 @@ export const images = pgTable(
         t.id,
       )
       .where(sql`status='ready'`),
+    foreignKey({
+      name: 'media_variant_source',
+      columns: [...key(t), t.sourceMediaId],
+      foreignColumns: [...key(t), t.id],
+    }),
+    index('media_variants')
+      .on(t.sourceMediaId)
+      .where(sql`source_media_id is not null and status<>'deleted'`),
+    check(
+      'media_variant',
+      sql`num_nonnulls(source_media_id,transform) in (0,2) and source_media_id is distinct from id`,
+    ),
     check(
       'media_type',
       sql`mime_type in ('image/jpeg','image/png','image/webp') and bytes between 1 and 5242880 and width>0 and height>0 and width::bigint*height<=40000000 and (alt_text is null or length(alt_text)<=1000)`,

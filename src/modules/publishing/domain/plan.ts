@@ -4,6 +4,7 @@ import {
   levels,
   requireScope,
   type storedSnapshot,
+  type ImageInfo,
   type StoredImage,
   type Draft,
   type Level,
@@ -117,6 +118,13 @@ export function authorize(auth: Authorization, action: string, id: string) {
     grantIds: grants.map((g) => g.id).sort(),
   };
 }
+// Una persona acepta cada uso de una variante, también con autonomía directa.
+export function approvalFor(autonomy: Level, variantOf?: ImageInfo) {
+  return {
+    requiresApproval: autonomy === 'approval_required' || !!variantOf,
+    approvalReason: variantOf ? ('media_variant' as const) : undefined,
+  };
+}
 function checkSchedule(op: Operation, plan: Plan) {
   const scheduled = plan.targets.some((t) =>
     t.scheduledAt === undefined ? !!plan.scheduledAt : t.scheduledAt !== null,
@@ -172,7 +180,7 @@ export function preview(
       ...schedule,
       ...resolved,
       ...validation,
-      requiresApproval: authority.autonomy === 'approval_required',
+      ...approvalFor(authority.autonomy, validation.imageSource),
     };
   });
   const decision = targets.some(

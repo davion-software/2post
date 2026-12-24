@@ -75,6 +75,14 @@ export const errorMessages: Record<string, string> = {
   media_not_ready: 'La imagen todavía no está disponible.',
   media_same_brand:
     'La imagen ya pertenece a esta marca. Reutiliza su mediaId.',
+  media_variant_unchanged:
+    'La imagen ya cumple lo que pides. Usa su mediaId o indica otro formato o un tamaño menor.',
+  media_variant_source:
+    'Una variante no sirve como punto de partida. Usa la imagen original, indicada en sourceMediaId.',
+  media_background_required:
+    'La imagen tiene transparencia y JPEG no la admite. Indica background, por ejemplo #FFFFFF.',
+  media_sources_required:
+    'Es una variante. Repite con includeSources: true para copiar también su imagen de partida.',
   media_url_not_allowed:
     'La URL de la imagen debe ser HTTPS pública, en el puerto 443 y sin credenciales.',
   media_fetch_failed:

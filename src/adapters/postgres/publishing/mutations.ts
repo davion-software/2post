@@ -15,6 +15,7 @@ import {
 } from '../../../modules/publishing/publishing.contracts.js';
 import {
   timing,
+  approvalFor,
   authorize,
   allowSend,
   type Snapshot,
@@ -128,9 +129,12 @@ async function build(
     ...authority,
     action,
     accountVersion: a.version,
-    requiresApproval: authority.autonomy === 'approval_required',
   };
   await prepare(s, c, p, snapshot);
+  // Cancelar no envía la variante. Sin agente, decide la persona que administra el espacio.
+  const variantOf =
+    agent && action !== 'cancel' ? snapshot.imageSource : undefined;
+  Object.assign(snapshot, approvalFor(authority.autonomy, variantOf));
   await checkImagePermission(s, b, snapshot);
   allowSend([snapshot]);
   const intent: Intent = {

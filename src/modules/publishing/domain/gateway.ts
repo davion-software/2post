@@ -76,7 +76,7 @@ export const smallestImageLimit = Math.min(...networks.map(imageLimit));
 // Usa la copia reducida solo si la imagen no cabe en la red. El aviso acompaña al contenido que se revisa.
 function chooseImage(network: Network, stored?: StoredImage) {
   if (!stored) return { image: undefined, warnings: [] };
-  const { reduced, ...image } = stored;
+  const { reduced, source: _source, ...image } = stored;
   const limit = imageLimit(network);
   if (image.bytes <= limit || !reduced || reduced.bytes > limit)
     return { image, warnings: [] };
@@ -160,6 +160,7 @@ export function inspect(network: Network, text: string, stored?: StoredImage) {
     errors,
     warnings,
     image,
+    imageSource: stored?.source,
   };
 }
 // En producción X se cobra por publicación. Las demás redes usan la cuota del ciclo.

@@ -364,7 +364,10 @@ async function verificationOptions(
 
 async function reviewImages(tx: Tx, row: Request) {
   const result: Record<string, string> = {};
-  for (const { image } of storedIntent.parse(row.intent).targets) {
+  const shown = storedIntent
+    .parse(row.intent)
+    .targets.flatMap((t) => [t.image, t.imageSource]);
+  for (const image of shown) {
     if (!image || result[image.sha256]) continue;
     const data =
       (await privateImage(tx, row, image)) ?? fail('media_not_found');

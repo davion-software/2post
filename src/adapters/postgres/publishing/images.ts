@@ -18,6 +18,7 @@ import { allocations } from '../../../modules/billing/billing.schema.js';
 import {
   fail,
   type Draft,
+  type ImageChanges,
   type ImageInfo,
   type StoredImage,
   type MediaRef,
@@ -124,11 +125,14 @@ async function move(
     .returning({ id: allocations.id });
   if (!updated.length) fail('storage_limit_exceeded', 409);
 }
+export type ImageOrigin =
+  | { sourceHost: string; sourceSha256: string }
+  | { sourceMediaId: string; transform: ImageChanges };
 export async function reserveImage(
   s: Session,
   b: Scope,
   prepared: PreparedImage,
-  source?: { sourceHost: string; sourceSha256: string },
+  source?: ImageOrigin,
 ) {
   const { payload: _bytes, reduced: _reduced, original, ...info } = prepared;
   await space(s.tx, b, info.bytes);
@@ -179,23 +183,42 @@ export async function finishImage(
   await event(s, b, 'media.ready', id);
   return describeOne(s.tx, row, s.now);
 }
-// Resuelve las dos marcas y comprueba el permiso en cada una. Sirve también para repetir un recibo,
-// aunque el origen ya se haya borrado.
-export async function copyScopes(
-  s: Session,
-  c: PublishingCommand<'copy_media'>,
-) {
+// Encuentra también una imagen borrada, para poder repetir un recibo.
+export async function imageScope(s: Session, mediaId: string) {
   const [row] = await s.tx
     .select({ brandId: images.brandId })
     .from(images)
     .where(
       and(
-        eq(images.id, c.params.mediaId!),
+        eq(images.id, mediaId),
         eq(images.environment, s.data.actor.environment),
       ),
     );
-  if (!row) missing();
-  const from = scopeFor(s, row.brandId);
+  return scopeFor(s, (row ?? missing()).brandId);
+}
+async function lockSource(s: Session, b: Scope, mediaId: string) {
+  const [row] = await s.tx
+    .select(metadata)
+    .from(images)
+    .where(and(scoped(b), eq(images.id, mediaId)))
+    .for('share');
+  if (!row || row.status === 'deleted') missing();
+  if (row.status !== 'ready') fail('media_not_ready', 409);
+  return row;
+}
+// Una sola generación: la persona compara siempre con la imagen que se cargó.
+export async function variantSource(s: Session, b: Scope, mediaId: string) {
+  const row = await lockSource(s, b, mediaId);
+  const { sourceMediaId } = row;
+  if (sourceMediaId) fail('media_variant_source', 422, { sourceMediaId });
+  return row;
+}
+// Resuelve las dos marcas y comprueba el permiso en cada una.
+export async function copyScopes(
+  s: Session,
+  c: PublishingCommand<'copy_media'>,
+) {
+  const from = await imageScope(s, c.params.mediaId!);
   for (const action of ['posts:read', 'media:export'])
     if (!allowed(s, from, action)) denied(action);
   const to = scopeFor(s, c.body.destinationBrandId);
@@ -207,31 +230,41 @@ export async function copyImage(
   s: Session,
   from: Scope,
   to: Scope,
-  mediaId: string,
+  c: PublishingCommand<'copy_media'>,
 ) {
-  const source = and(scoped(from), eq(images.id, mediaId));
-  const [row] = await s.tx
-    .select(metadata)
-    .from(images)
-    .where(source)
-    .for('share');
-  if (!row || row.status === 'deleted') missing();
-  if (row.status !== 'ready') fail('media_not_ready', 409);
-  await space(s.tx, to, row.bytes);
-  // Los bytes no salen de PostgreSQL, que vuelve a comprobar la huella al insertarlos.
+  const mediaId = c.params.mediaId!;
+  const row = await lockSource(s, from, mediaId);
+  const source = row.sourceMediaId
+    ? await lockSource(s, from, row.sourceMediaId)
+    : undefined;
+  const addedBytes = row.bytes + (source?.bytes ?? 0);
+  if (source && !c.body.includeSources)
+    fail('media_sources_required', 422, { requiredBytes: addedBytes });
+  await space(s.tx, to, addedBytes);
+  const local = source && (await insertCopy(s, to, source));
+  const copy = await insertCopy(s, to, row, local?.id);
+  await move(s.tx, copy, -addedBytes, addedBytes, s.now);
+  await event(s, from, 'media.exported', mediaId);
+  await event(s, to, 'media.copied', copy.id);
+  return { ...(await describeOne(s.tx, copy, s.now)), addedBytes };
+}
+// Los bytes no salen de PostgreSQL, que vuelve a comprobar la huella al insertarlos.
+async function insertCopy(
+  s: Session,
+  to: Scope,
+  row: Asset,
+  sourceMediaId: string | null = null,
+) {
   const inserted = await s.tx.execute<{
     id: string;
-  }>(sql`insert into media_assets(workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,expires_at)
- select ${to.workspaceId},environment,${to.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,${new Date(+s.now + 7 * day)}
- from media_assets where id=${mediaId} returning id`);
+  }>(sql`insert into media_assets(workspace_id,environment,brand_id,status,mime_type,bytes,width,height,sha256,alt_text,source_media_id,transform,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,expires_at)
+ select ${to.workspaceId},environment,${to.brandId},'ready',mime_type,bytes,width,height,sha256,alt_text,${sourceMediaId},transform,payload,original_width,original_height,reduced_payload,reduced_bytes,reduced_width,reduced_height,reduced_sha256,${new Date(+s.now + 7 * day)}
+ from media_assets where id=${row.id} returning id`);
   const [copy] = await s.tx
     .select(metadata)
     .from(images)
     .where(and(scoped(to), eq(images.id, inserted.rows[0]!.id)));
-  await move(s.tx, copy!, -row.bytes, row.bytes, s.now);
-  await event(s, from, 'media.exported', mediaId);
-  await event(s, to, 'media.copied', copy!.id);
-  return describeOne(s.tx, copy!, s.now);
+  return copy!;
 }
 async function retention(tx: Tx, rows: Asset[], now: Date) {
   const ids = rows.map((row) => row.id);
@@ -249,6 +282,13 @@ async function retention(tx: Tx, rows: Asset[], now: Date) {
  from media_uses u left join approval_requests a on a.id=u.approval_id left join publications p on p.id=u.publication_id
  where ${inArray(sql`u.media_id`, ids)} group by u.media_id`);
   const used = new Map(uses.rows.map((r) => [r.id, r]));
+  const variants = await tx
+    .selectDistinct({ id: images.sourceMediaId })
+    .from(images)
+    .where(
+      and(inArray(images.sourceMediaId, ids), ne(images.status, 'deleted')),
+    );
+  const sources = new Set(variants.map((r) => r.id));
   return rows.map((row) => {
     const r = used.get(row.id);
     const reasons: string[] = [];
@@ -256,6 +296,7 @@ async function retention(tx: Tx, rows: Asset[], now: Date) {
     if (r?.draft) reasons.push('post');
     if (r?.approval) reasons.push('approval');
     if (r?.active) reasons.push('publication');
+    if (sources.has(row.id)) reasons.push('variant');
     const last = r?.last ? +new Date(r.last) + 90 * day : 0;
     const expiresAt = reasons.length
       ? null
@@ -289,6 +330,8 @@ function view(row: Asset) {
     sourceSha256: _source,
     savedAt,
     name,
+    sourceMediaId,
+    transform,
     originalWidth,
     originalHeight,
     reducedBytes: _bytes,
@@ -304,6 +347,8 @@ function view(row: Asset) {
     type: 'image',
     saved: !!savedAt,
     name: name ?? undefined,
+    sourceMediaId: sourceMediaId ?? undefined,
+    transform: transform ?? undefined,
     metadataStripped: true,
     resizedFrom:
       originalWidth && originalHeight
@@ -414,18 +459,21 @@ export async function lookupImages(s: Session, b: Scope, refs: MediaRef[]) {
   if (rows.length !== ids.length) fail('media_not_found');
   for (const row of rows) {
     if (row.status !== 'ready') fail('media_not_ready', 409);
-    const { id: mediaId, sha256, mimeType, bytes, width, height } = row;
-    result.set(mediaId, {
-      mediaId,
-      sha256,
-      mimeType: mimeType as ImageInfo['mimeType'],
-      bytes,
-      width,
-      height,
+    const source = row.sourceMediaId
+      ? await lockSource(s, b, row.sourceMediaId)
+      : undefined;
+    result.set(row.id, {
+      ...imageInfo(row),
       reduced: reducedCopy(row),
+      source: source && imageInfo(source),
     });
   }
   return result;
+}
+export function imageInfo(row: Asset): ImageInfo {
+  const { id: mediaId, sha256, bytes, width, height } = row;
+  const mimeType = row.mimeType as ImageInfo['mimeType'];
+  return { mediaId, sha256, mimeType, bytes, width, height };
 }
 export function draftRefs(draft: Draft) {
   return [

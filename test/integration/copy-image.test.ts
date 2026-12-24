@@ -317,7 +317,7 @@ it('rechaza la misma marca, otro entorno, recursos ajenos y peticiones incomplet
   expect(
     code(await call(admin, 'POST', path, { destinationBrandId: near })),
   ).toBe('idempotency_key_required');
-  for (const body of [{}, { destinationBrandId: near, includeSources: true }])
+  for (const body of [{}, { destinationBrandId: near, name: 'x' }])
     expect(
       (
         await call(admin, 'POST', path, body, {

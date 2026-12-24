@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
 import { expect, it } from 'vite-plus/test';
 import { ImageSlots } from '../../src/adapters/image-slots.js';
-import { prepareImage } from '../../src/adapters/prepare-image.js';
+import {
+  prepareImage,
+  prepareVariant,
+} from '../../src/adapters/prepare-image.js';
 import { inspect } from '../../src/modules/publishing/domain/gateway.js';
 import { noisyPhoto, sourcePhoto } from '../helpers/photo.js';
 
@@ -86,6 +89,88 @@ it('conserva la transparencia al reducir un PNG', async () => {
   await expect(sharp(image.reduced!.payload).metadata()).resolves.toMatchObject(
     { format: 'png', hasAlpha: true },
   );
+});
+
+const color = { r: 200, g: 60, b: 40 };
+const flat = (alpha?: number) =>
+  sharp({
+    create: {
+      width: 300,
+      height: 200,
+      channels: alpha === undefined ? 3 : 4,
+      background: { ...color, alpha },
+    },
+  });
+async function pixel(input: Buffer) {
+  const raw = await sharp(input).removeAlpha().raw().toBuffer();
+  return [...raw.subarray(0, 3)];
+}
+
+it('una variante cambia de formato o tamaño sin recortar, ampliar ni perder el color', async () => {
+  const input = await flat().withIccProfile('p3').jpeg().toBuffer();
+  const { payload } = await jpeg(input);
+  const before = await sharp(payload).metadata();
+  const cases = [
+    [{ mimeType: 'image/png' }, 300, 200],
+    [{ mimeType: 'image/webp', maxWidth: 9000 }, 300, 200],
+    [{ maxWidth: 150 }, 150, 100],
+    [{ maxWidth: 150, maxHeight: 50 }, 75, 50],
+  ] as const;
+  for (const [changes, width, height] of cases) {
+    const variant = await prepareVariant(payload, changes, 'Texto');
+    expect(variant).toMatchObject({ width, height, altText: 'Texto' });
+    const meta = await sharp(variant.payload).metadata();
+    expect('image/' + meta.format).toBe(variant.mimeType);
+    expect(meta).toMatchObject({ width, height });
+    expect(meta.icc).toEqual(before.icc);
+    const [a, b] = [await pixel(payload), await pixel(variant.payload)];
+    for (const i of [0, 1, 2]) expect(Math.abs(a[i]! - b[i]!)).toBeLessThan(4);
+  }
+  for (const changes of [{}, { mimeType: 'image/jpeg' }, { maxWidth: 300 }])
+    await expect(
+      prepareVariant(payload, changes as { maxWidth?: number }),
+    ).rejects.toMatchObject({ code: 'media_variant_unchanged' });
+});
+
+it('no pierde transparencia sin permiso al convertir a JPEG', async () => {
+  const clear = await flat(0).png().toBuffer();
+  const mimeType = 'image/jpeg';
+  await expect(prepareVariant(clear, { mimeType })).rejects.toMatchObject({
+    code: 'media_background_required',
+  });
+  const white = await prepareVariant(clear, {
+    mimeType,
+    background: '#FFFFFF',
+  });
+  expect(await pixel(white.payload)).toEqual([255, 255, 255]);
+  // Un canal alfa opaco no es transparencia.
+  const opaque = await flat(1).png().toBuffer();
+  expect((await sharp(opaque).metadata()).hasAlpha).toBe(true);
+  const plain = await prepareVariant(opaque, { mimeType });
+  expect((await pixel(plain.payload))[0]).toBeGreaterThan(190);
+  await expect(
+    prepareVariant(clear, { maxWidth: 10, background: '#FFFFFF' }),
+  ).rejects.toMatchObject({ code: 'invalid_request' });
+  const webp = await prepareVariant(clear, { mimeType: 'image/webp' });
+  expect((await sharp(webp.payload).metadata()).hasAlpha).toBe(true);
+});
+
+it('una variante respeta los límites del formato de salida y no reduce por su cuenta', async () => {
+  const large = await prepare('jpeg', 5000, 4000);
+  await expect(
+    prepareVariant(large.payload, { mimeType: 'image/png' }),
+  ).rejects.toMatchObject({
+    code: 'media_too_large',
+    details: { pixels: 20_000_000, limit: 16_000_000 },
+  });
+  const noisy = await jpeg(await noisyPhoto(1800, 1500));
+  await expect(
+    prepareVariant(noisy.payload, { mimeType: 'image/png' }),
+  ).rejects.toMatchObject({
+    status: 413,
+    code: 'media_too_large',
+    details: { limit: 5242880 },
+  });
 });
 
 it('usa la copia reducida solo en la red donde no cabe la imagen y avisa', () => {

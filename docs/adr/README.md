@@ -27,5 +27,6 @@ Las decisiones registran el motivo de una alternativa que afecta a futuros cambi
 - [0023. LinkedIn personal sin renovación de credenciales](0023-linkedin-personal.md)
 - [0024. Tres límites antes de gastar en X](0024-prepago-y-presupuesto-de-x.md)
 - [0025. Sentry recibe solo errores saneados](0025-errores-en-sentry.md)
+- [0026. Variantes de imagen de una sola generación](0026-variantes-de-imagen.md)
 
 Añade decisiones con numeración consecutiva. Explica el contexto, la decisión y la consecuencia que un lector no pueda deducir del código.
