@@ -1,0 +1,4 @@
+ALTER TABLE "social_accounts" DROP CONSTRAINT "account_provider";--> statement-breakpoint
+ALTER TABLE "connect_sessions" DROP CONSTRAINT "connect_state";--> statement-breakpoint
+ALTER TABLE "social_accounts" ADD CONSTRAINT "account_provider" CHECK (environment='test' and behavior in ('success','fail_permanent','fail_retryable_then_success','rate_limited','timeout_unknown','reconnect_required','processing') and network in ('x','bluesky','linkedin') and version>0 or (environment='live' and network in ('bluesky','linkedin') and account_type='personal' and external_account_id is not null and behavior='oauth' and version>0));--> statement-breakpoint
+ALTER TABLE "connect_sessions" ADD CONSTRAINT "connect_state" CHECK (status in ('pending','starting','authorizing','exchanging','completed','failed','expired') and (status='completed')=(social_account_id is not null) and (environment='test' or network in ('bluesky','linkedin')));

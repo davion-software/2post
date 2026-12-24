@@ -24,7 +24,11 @@ import {
   Consent,
   type BrowserInput,
 } from '../../../modules/publishing/connect.contracts.js';
-import type { BlueskyClient, OAuthSession } from '../../social-sdk/bluesky.js';
+import type {
+  SocialClient,
+  SocialClients,
+  SocialSession,
+} from '../../social-sdk/client.js';
 import type { DatabaseService } from '../database.service.js';
 import {
   clock,
@@ -56,10 +60,11 @@ const expired = (row: Row, now: Date) =>
 export async function connectLink(
   s: Session,
   c: PublishingCommand<'create_connect_link'>,
-  client: BlueskyClient | null,
+  clients: SocialClients,
 ) {
   const b = scopeFor(s, c.body.brandId);
   const network = c.body.network;
+  const client = clients.get(network);
   const requestedId = c.body.reconnectAccountId;
   need(s, b, 'accounts:manage', requestedId);
   if (
@@ -73,8 +78,7 @@ export async function connectLink(
   )
     missing();
   const live = b.environment === 'live';
-  if (live && (!client || network !== 'bluesky'))
-    fail('network_unavailable', 409);
+  if (live && !client) fail('network_unavailable', 409);
   const token = random();
   const expiresAt = new Date(+s.now + 900000);
   const [r] = await s.tx
@@ -209,13 +213,13 @@ async function verify(tx: Tx, row: Row, origin: string) {
   return { s, b };
 }
 
-type Identity = { externalId: string; name: string; oauth?: OAuthSession };
+type Identity = { externalId: string; name: string; oauth?: SocialSession };
 async function activate(
   s: Session,
   b: Scope,
   row: Row,
   identity: Identity,
-  client: BlueskyClient | null,
+  client: SocialClient | undefined,
 ) {
   const { externalId, name, oauth } = identity;
   const old = await previousAccount(s, b, row, externalId);
@@ -260,8 +264,9 @@ async function activate(
   await accountEvent(s.tx, id, 'connected', { type: 'connect_session' });
   await event(s, b, 'account.connected', id);
 }
-function checkOrigin(row: Row, origin: string, client: BlueskyClient | null) {
-  if (row.environment === 'live' && origin !== client?.origin) missing();
+function checkOrigin(row: Row, origin: string, clients: SocialClients) {
+  if (row.environment === 'live' && origin !== clients.get(row.network)?.origin)
+    missing();
 }
 function cookieName(token: string) {
   return 'connect_' + hash(token).slice(0, 20);
@@ -279,11 +284,14 @@ function browserSecret(cookie: string, token: string) {
 export class ConnectionFlow extends Consent {
   constructor(
     private database: DatabaseService,
-    private client: BlueskyClient | null,
+    private clients: SocialClients,
     private secret: string,
     private reportError: (error: unknown) => void,
   ) {
     super();
+  }
+  private client(row: Row) {
+    return this.clients.get(row.network) ?? fail('network_unavailable', 409);
   }
   private csrf(token: string, cookie: string) {
     return hash([this.secret, token, cookie]);
@@ -306,7 +314,7 @@ export class ConnectionFlow extends Consent {
         expired(entry.row, await clock(tx))
       )
         missing();
-      checkOrigin(entry.row, origin, this.client);
+      checkOrigin(entry.row, origin, this.clients);
       const key = random();
       return {
         workspace: entry.workspace,
@@ -338,7 +346,7 @@ export class ConnectionFlow extends Consent {
         .where(eq(connections.linkDigest, hash(token)))
         .for('update');
       if (!r || r.status !== 'pending') missing();
-      checkOrigin(r, origin, this.client);
+      checkOrigin(r, origin, this.clients);
       const { s } = await verify(tx, r, origin);
       await tx
         .update(connections)
@@ -392,10 +400,11 @@ export class ConnectionFlow extends Consent {
     }
     const verifier = random();
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const data = await this.client!.start(state, challenge);
+    const client = this.client(row);
+    const data = await client.start(state, challenge);
     return {
       redirect: data.authorizationUrl,
-      attempt: this.client!.seal(
+      attempt: client.seal(
         { verifier, providerState: data.providerState },
         'connect:' + row.id,
       ),
@@ -438,7 +447,7 @@ export class ConnectionFlow extends Consent {
         )
         .for('update');
       if (!r || r.expiresAt <= (await clock(tx))) missing();
-      checkOrigin(r, url.origin, this.client);
+      checkOrigin(r, url.origin, this.clients);
       if (r.status === 'completed') return r;
       if (r.status !== 'authorizing') missing();
       await verify(tx, r, url.origin);
@@ -462,7 +471,7 @@ export class ConnectionFlow extends Consent {
       const identity = await this.exchange(row, url);
       await this.database.db.transaction(async (tx) => {
         const { s, b } = await verify(tx, row, url.origin);
-        await activate(s, b, row, identity, this.client);
+        await activate(s, b, row, identity, this.clients.get(row.network));
       });
       return { status: 'completed' };
     } catch (err) {
@@ -481,26 +490,26 @@ export class ConnectionFlow extends Consent {
         name: 'Demo ' + row.network + ' ' + row.sealedAttempt,
       };
     }
-    const client = this.client!;
+    const client = this.client(row);
     const data = client.open(row.sealedAttempt!, 'connect:' + row.id) as {
       verifier: string;
-      providerState: string;
+      providerState?: string;
     };
     const oauth = await client.exchange(url.href, {
       id: row.id,
       backend: 'default',
       tenantId: row.workspaceId,
       principalId: row.apiKeyId,
-      platforms: ['bluesky'],
+      platforms: [client.network],
       capabilities: [],
       redirectUri: client.redirectUri,
       state: url.searchParams.get('state')!,
       codeVerifier: data.verifier,
-      providerState: data.providerState,
+      ...(data.providerState ? { providerState: data.providerState } : {}),
       createdAt: row.createdAt.toISOString(),
       expiresAt: row.expiresAt.toISOString(),
     });
-    return { oauth, externalId: oauth.did, name: oauth.handle ?? oauth.did };
+    return { oauth, ...client.identity(oauth) };
   }
 }
 function connectionError(error: unknown) {
@@ -550,8 +559,8 @@ async function saveSession(
   s: Session,
   b: Scope,
   id: string,
-  oauth: OAuthSession | undefined,
-  client: BlueskyClient | null,
+  oauth: SocialSession | undefined,
+  client: SocialClient | undefined,
 ) {
   if (b.environment === 'live') {
     if (!client || !oauth) fail('oauth_failed', 409);
@@ -566,10 +575,15 @@ async function saveSession(
   }
 }
 
+const denials = new Set([
+  'access_denied',
+  'user_cancelled_login',
+  'user_cancelled_authorize',
+]);
 function authorizationCode(url: URL) {
   const errors = url.searchParams.getAll('error');
   const codes = url.searchParams.getAll('code');
-  if (errors.length === 1 && errors[0] === 'access_denied' && !codes.length)
+  if (errors.length === 1 && denials.has(errors[0]!) && !codes.length)
     fail('consent_denied', 409);
   if (errors.length || codes.length !== 1 || !codes[0])
     fail('oauth_failed', 409);

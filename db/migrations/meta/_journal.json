@@ -120,6 +120,13 @@
       "when": 1798056443195,
       "tag": "0016_reduced_images",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798130955191,
+      "tag": "0017_linkedin_accounts",
+      "breakpoints": true
     }
   ]
 }

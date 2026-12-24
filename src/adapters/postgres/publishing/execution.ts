@@ -1,7 +1,7 @@
 import { accountEvent } from './events.js';
 import { privateImage } from './images.js';
 import { ImageSlots } from '../../image-slots.js';
-import type { BlueskyClient } from '../../social-sdk/bluesky.js';
+import type { SocialClient, SocialClients } from '../../social-sdk/client.js';
 import {
   TokenStore,
   revoke,
@@ -325,7 +325,7 @@ export class Execution {
     private db: DatabaseService,
     private gateway: Gateway,
     private options: Options,
-    private client?: BlueskyClient | null,
+    private clients?: SocialClients,
   ) {}
   async expire(job: Job) {
     await this.db.db.transaction(async (tx) => {
@@ -350,11 +350,7 @@ export class Execution {
     return this.db.db.transaction(async (tx) => {
       const p = await locked(tx, job.id, job.environment);
       const now = await clock(tx);
-      if (
-        p?.environment === 'live' &&
-        (!this.client || p.network !== 'bluesky')
-      )
-        return;
+      if (p?.environment === 'live' && !this.clients?.get(p.network)) return;
       if (!p || !eligible(job, p, now) || !(await activeBrand(tx, p.brandId)))
         return;
       const sent = (await history(tx, p)).filter(
@@ -464,7 +460,7 @@ export class Execution {
     const c = await this.claim(job);
     if (!c) return;
     if (c.p.environment === 'live') {
-      await this.runLive(c, this.client!);
+      await this.runLive(c, this.clients!.get(c.p.network)!);
     } else {
       if (!(await this.dispatch(c))) return;
       await this.call(c.attempt, (signal) =>
@@ -486,10 +482,13 @@ export class Execution {
       attemptId: c.attempt.id,
     };
   }
-  private async runLive(c: Claim, client: BlueskyClient) {
+  private async runLive(c: Claim, client: SocialClient) {
     let ticket: Ticket;
     try {
-      ticket = await new TokenStore(this.db, client).get(c.p, c.p.accountId);
+      ticket = await new TokenStore(this.db, this.clients!).get(
+        c.p,
+        c.p.accountId,
+      );
     } catch (error) {
       const code =
         error instanceof CredentialError ? error.code : 'internal_error';

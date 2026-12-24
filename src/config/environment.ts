@@ -42,6 +42,23 @@ const environmentSchema = z.object({
     .string()
     .regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
     .optional(),
+  LINKEDIN_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  // LinkedIn registra la dirección de retorno exacta. Admite también localhost.
+  LINKEDIN_PILOT_ORIGIN: z
+    .string()
+    .regex(/^http:\/\/(?:127\.0\.0\.1|localhost):[1-9]\d{0,4}$/)
+    .optional(),
+  LINKEDIN_CLIENT_ID: z
+    .string()
+    .regex(/^[A-Za-z0-9]{8,64}$/)
+    .optional(),
+  LINKEDIN_CLIENT_SECRET: z
+    .string()
+    .regex(/^[\x21-\x7e]{8,256}$/)
+    .optional(),
   SOCIAL_CREDENTIAL_KEY: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -117,6 +134,26 @@ export function migrationDatabase(environment: Variables = process.env) {
   return result.data;
 }
 
+function checkLinkedIn(values: Environment) {
+  const {
+    LINKEDIN_ENABLED: enabled,
+    LINKEDIN_PILOT_ORIGIN: origin,
+    SOCIAL_CREDENTIAL_KEY: key,
+    API_KEY_PEPPER: pepper,
+    NODE_ENV,
+    PUBLIC_ORIGIN,
+    TWOPOST_STAGE,
+  } = values;
+  if (!enabled && !origin) return;
+  if (!values.LINKEDIN_CLIENT_ID || !values.LINKEDIN_CLIENT_SECRET)
+    throw invalid('LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET');
+  if (!key || !pepper || key === pepper) throw invalid('SOCIAL_CREDENTIAL_KEY');
+  if (enabled && (!PUBLIC_ORIGIN || TWOPOST_STAGE !== 'production'))
+    throw invalid('LINKEDIN_ENABLED', 'PUBLIC_ORIGIN', 'TWOPOST_STAGE');
+  if (origin && (!URL.canParse(origin) || NODE_ENV === 'production'))
+    throw invalid('LINKEDIN_PILOT_ORIGIN');
+}
+
 export function loadConfig(environment: Variables = process.env): AppConfig {
   const result = environmentSchema.safeParse(environment);
   if (!result.success) {
@@ -184,6 +221,8 @@ export function loadConfig(environment: Variables = process.env): AppConfig {
       result.data.NODE_ENV === 'production')
   )
     throw invalid('BLUESKY_PILOT_ORIGIN', 'SOCIAL_CREDENTIAL_KEY');
+
+  checkLinkedIn(result.data);
 
   if (
     API_KEY_PEPPER &&

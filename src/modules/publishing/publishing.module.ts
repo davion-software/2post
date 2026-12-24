@@ -1,5 +1,5 @@
 import { DirectSdkModule } from '../../adapters/social-sdk/direct.module.js';
-import { BlueskyClient } from '../../adapters/social-sdk/bluesky.js';
+import { SocialClients } from '../../adapters/social-sdk/client.js';
 import { Consent } from './connect.contracts.js';
 import { ConnectController } from './interfaces/connect.controller.js';
 import { ConnectionFlow } from '../../adapters/postgres/publishing/connect.js';
@@ -24,13 +24,13 @@ export class PublishingModule {
       providers: [
         {
           provide: Consent,
-          inject: [DatabaseService, BlueskyClient, AppLogger],
+          inject: [DatabaseService, SocialClients, AppLogger],
           useFactory: (
             db: DatabaseService,
-            client: BlueskyClient | null,
+            clients: SocialClients,
             logger: AppLogger,
           ) =>
-            new ConnectionFlow(db, client, pepper, (error) =>
+            new ConnectionFlow(db, clients, pepper, (error) =>
               logger.failure('Account connection failure', error),
             ),
         },
@@ -41,9 +41,9 @@ export class PublishingModule {
         },
         {
           provide: Publishing,
-          inject: [DatabaseService, BlueskyClient],
-          useFactory: (db: DatabaseService, client: BlueskyClient | null) =>
-            new PostgresPublishing(db, pepper, client),
+          inject: [DatabaseService, SocialClients],
+          useFactory: (db: DatabaseService, clients: SocialClients) =>
+            new PostgresPublishing(db, pepper, clients),
         },
       ],
     };

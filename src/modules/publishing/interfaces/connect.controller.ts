@@ -9,6 +9,10 @@ const input = z.strictObject({
   profile: z.enum(['first', 'second']).optional(),
 });
 const link = z.strictObject({ token: z.string().regex(/^[\w-]{43}$/) });
+const names: Record<string, string> = {
+  bluesky: 'Bluesky',
+  linkedin: 'LinkedIn',
+};
 function local(req: FastifyRequest) {
   if (req.publicOrigin) throw new Error('Local connection only');
   const host = req.headers.host;
@@ -70,10 +74,10 @@ async function send(fields) {
 }
 function failed(){details.textContent='Enlace inválido o caducado. Solicita otro enlace.';button.hidden=true}
 send({}).then(data=>{
-  const demo=data.environment==='test';
-  details.textContent=[data.workspace,data.brand,data.network,data.environment].join(' · ')+(demo?'':' — Bluesky te pedirá permiso para crear publicaciones y subir imágenes.');
+  const demo=data.environment==='test', name=${JSON.stringify(names)}[data.network]||data.network;
+  details.textContent=[data.workspace,data.brand,data.network,data.environment].join(' · ')+(demo?'':' — '+name+' te pedirá permiso para crear publicaciones y subir imágenes.');
   document.getElementById('demo').hidden=!demo;
-  button.textContent=demo?'Conectar en pruebas':'Continuar a Bluesky';
+  button.textContent=demo?'Conectar en pruebas':'Continuar a '+name;
   button.hidden=false;
   button.onclick=()=>{button.disabled=true;send({csrf:data.csrf,profile:demo?document.getElementById('profile').value:undefined}).then(result=>location.replace(result.redirect)).catch(failed)};
 }).catch(failed);
@@ -156,13 +160,14 @@ send({}).then(data=>{
       const { origin, token } = local(req);
       const data = await this.consent.landing(token, origin);
       const demo = data.environment === 'test';
+      const name = names[data.network] ?? escape(data.network);
       return reply.header('set-cookie', data.cookie).send(
         page(
           nonce,
           `<h1>Conectar ${escape(data.network)}</h1>
  <p>Espacio · ${escape(data.workspace)}<br>Marca · ${escape(data.brand)}<br>Entorno · ${data.environment}</p>
- ${demo ? '<label>Cuenta simulada<select id="profile"><option value="first">Primera cuenta</option><option value="second">Segunda cuenta</option></select></label>' : '<p>Bluesky te pedirá permiso para crear publicaciones y subir imágenes. Verifica la marca antes de continuar.</p>'}
- <button type="button" id="confirm">${demo ? 'Conectar en pruebas' : 'Continuar a Bluesky'}</button><p id="error" role="alert"></p>
+ ${demo ? '<label>Cuenta simulada<select id="profile"><option value="first">Primera cuenta</option><option value="second">Segunda cuenta</option></select></label>' : `<p>${name} te pedirá permiso para crear publicaciones y subir imágenes. Verifica la marca antes de continuar.</p>`}
+ <button type="button" id="confirm">${demo ? 'Conectar en pruebas' : 'Continuar a ' + name}</button><p id="error" role="alert"></p>
  <script nonce="${nonce}">const button=document.getElementById('confirm');button.onclick=async()=>{button.disabled=true;try{const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf:'${data.csrf}',profile:document.getElementById('profile')?.value})});if(!r.ok)throw Error();location.replace((await r.json()).redirect)}catch{document.getElementById('error').textContent='No se pudo iniciar la conexión. Solicita un enlace nuevo.'}};</script>`,
         ),
       );

@@ -7,8 +7,8 @@ import { LoopWatch } from './loop-watch.js';
 import { WebhookWorker } from '../adapters/postgres/publishing/webhook-worker.js';
 import { collectImages } from '../adapters/postgres/publishing/images.js';
 import { clock } from '../adapters/postgres/access/directory.js';
-import { BlueskyClient } from '../adapters/social-sdk/bluesky.js';
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { SocialClients } from '../adapters/social-sdk/client.js';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
 import { DatabaseService } from '../adapters/postgres/database.service.js';
 import { AppConfig } from '../config/environment.js';
@@ -84,7 +84,7 @@ export class WorkerService implements OnModuleDestroy {
     private database: DatabaseService,
     private config: AppConfig,
     private logger: AppLogger,
-    @Inject(BlueskyClient) private client: BlueskyClient | null,
+    private clients: SocialClients,
   ) {}
   async start() {
     await this.database.ping();
@@ -97,8 +97,9 @@ export class WorkerService implements OnModuleDestroy {
     }));
     const reportError = (error: unknown) =>
       this.logger.failure('Publication worker failure', error);
-    if (this.client)
-      await new TokenStore(this.database, this.client).restorePermissions(
+    const live = this.clients.networks.length > 0;
+    if (live)
+      await new TokenStore(this.database, this.clients).restorePermissions(
         (error) => this.logger.failure('Credential restore failure', error),
       );
     boss.on('error', reportError);
@@ -114,10 +115,10 @@ export class WorkerService implements OnModuleDestroy {
         reportError: (error) =>
           this.logger.failure('Credential refresh failure', error),
       },
-      this.client,
+      this.clients,
     );
     const schedulers: Scheduler[] = [];
-    const environments: Job['environment'][] = this.client
+    const environments: Job['environment'][] = live
       ? ['test', 'live']
       : ['test'];
     for (const environment of environments) {

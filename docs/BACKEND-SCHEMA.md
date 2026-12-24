@@ -14,6 +14,8 @@ La [migración 0013](../db/migrations/0013_credential_image_permission.sql) aña
 
 La migración [0006](../db/migrations/0006_bluesky_pilot.sql) incorpora `connect_sessions`, `social_credentials` y `publication_usage`. El identificador externo es único por espacio, entorno y red. Cada cuenta tiene a lo sumo una credencial local cifrada. Un índice parcial limita la publicación a una unidad reservada o consumida. El [ADR 0014](adr/0014-bluesky-local.md) explica la renovación y la separación de entornos.
 
+La [migración 0017](../db/migrations/0017_linkedin_accounts.sql) amplía a LinkedIn las restricciones que limitaban a Bluesky las cuentas y conexiones de `live`. No modifica filas.
+
 [0010](../db/migrations/0010_pilot_reliability.sql) guarda la primera fecha de resultado y la atribución del fallo en `publications`, y el horario vigente por intento en `publication_attempts.scheduled_for`. Para datos anteriores reconstruye el primer resultado desde `publication_events` y el horario de primera generación desde el snapshot editorial. La migración [0011](../db/migrations/0011_restore_sessions.sql) admite una única sesión de recuperación abierta por entorno y conserva la referencia de revisión al liberar el bloqueo.
 
 [0012](../db/migrations/0012_incident_monitoring.sql) indexa los intentos recientes y los incidentes de P8. En `audit_events` los acuses de operador son únicos por entorno, acción y recurso. El recurso es el intento para `ack_early_dispatch` y el evento de omisión para `ack_missed`. La [guía de P8](references/P8.md) explica cómo revisar incidentes sin modificar publicaciones.

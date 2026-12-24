@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { invalidFields } from './errors.contracts.js';
 const id = z.uuid();
 export const networks = ['x', 'bluesky', 'linkedin'] as const;
+// Redes con conexión y envío reales. X necesita además control de saldo.
+export const liveNetworks: readonly string[] = ['bluesky', 'linkedin'];
 export const levels = ['draft_only', 'approval_required', 'direct'] as const;
 export const behaviors = [
   'success',

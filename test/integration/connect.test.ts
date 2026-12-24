@@ -22,6 +22,7 @@ import { sql } from 'drizzle-orm';
 import { pilot } from '../helpers/pilot.js';
 import {
   BlueskyClient,
+  SocialClients,
   RequestNotSent,
   TokenStore,
   Execution,
@@ -317,7 +318,7 @@ async function live() {
 }
 it('cifra el grant, serializa dos renovaciones y descarta una respuesta perdida sin reutilizar el token', async () => {
   const { scope, key, accountId, calls, client } = await live();
-  const store = new TokenStore(local.database, client);
+  const store = new TokenStore(local.database, new SocialClients([client]));
   const [one, two] = await Promise.all([
     store.get(scope, accountId),
     store.get(scope, accountId),
@@ -390,7 +391,7 @@ it('aplica cuota por destino, confirma el URI y conserva unknown sin reenvío ni
     local.database,
     gateway,
     { grace: 900, late: 60, perMinute: 600 },
-    client,
+    new SocialClients([client]),
   );
   const usage = async () =>
     (
@@ -637,7 +638,7 @@ it('rechaza redes apagadas y vuelve a verificar la clave al recibir el consentim
 });
 it('rechazar o fallar una reconexión conserva la cuenta y sus credenciales hasta el nuevo consentimiento', async () => {
   const { scope, brandId, key, accountId, client, calls } = await live();
-  const store = new TokenStore(local.database, client);
+  const store = new TokenStore(local.database, new SocialClients([client]));
   const initial = await store.get(scope, accountId);
   for (const [query, error] of [
     ['error=access_denied', 'consent_denied'],
@@ -754,7 +755,7 @@ function discovery(
 }
 it('el desafío DPoP de Bluesky permite una rotación y no autoriza otro canje al perder la respuesta', async () => {
   const { client, calls, accountId, scope } = await live();
-  const store = new TokenStore(local.database, client);
+  const store = new TokenStore(local.database, new SocialClients([client]));
   calls.nonceChallenges = 1;
   const tickets = await Promise.all([
     store.get(scope, accountId),
@@ -863,7 +864,7 @@ it('prepara una sola vez la foto orientada, hereda imagen y alt por cuenta y pub
     local.database,
     new SimulatedGateway(),
     { grace: 900, late: 60, perMinute: 600 },
-    client,
+    new SocialClients([client]),
   );
   await Promise.all([worker.run(job), worker.run(job)]);
   expect(calls.uploads).toEqual([{ mime: 'image/jpeg', sha: image.sha256 }]);
@@ -1067,7 +1068,7 @@ it.each(['published', 'unknown', 'scheduled'])(
       local.database,
       new SimulatedGateway(),
       { grace: 900, late: 60, perMinute: 600 },
-      client,
+      new SocialClients([client]),
     );
     if (!scheduledAt)
       await worker.run({ ...scope, id: publications[0].id, version: 1 });
@@ -1103,7 +1104,7 @@ it.each([
       local.database,
       new SimulatedGateway(),
       { grace: 900, late: 60, perMinute: 600 },
-      client,
+      new SocialClients([client]),
     );
     await worker.run({ ...scope, id, version: 1 });
     expect((await rest(key, 'publications/' + id)).json().status).toBe(status);
@@ -1314,7 +1315,7 @@ it('transfiere el almacenamiento tras reservarlo y conserva el consumo del orige
     local.database,
     new SimulatedGateway(),
     { grace: 900, late: 60, perMinute: 600 },
-    client,
+    new SocialClients([client]),
   );
   await worker.run(await send());
   const pending = await send();
@@ -1441,7 +1442,7 @@ async function failedDestination({
     local.database,
     new SimulatedGateway(),
     { grace: 900, late: 60, perMinute: 600 },
-    client,
+    new SocialClients([client]),
   );
   const run = (publicationId: string, version: number) =>
     worker.run({ ...scope, id: publicationId, version });
@@ -1728,7 +1729,7 @@ async function liveJob(withImage = false) {
     local.database,
     new SimulatedGateway(),
     { grace: 900, late: 60, perMinute: 600 },
-    d.client,
+    new SocialClients([d.client]),
   );
   const enqueue = async () => {
     const r = await rest(agent, 'publish', payload);
@@ -1820,7 +1821,7 @@ it('respeta Retry-After en fecha HTTP y segundos con el mismo presupuesto', asyn
   });
 });
 function interruptCredentialRead(client: InstanceType<typeof BlueskyClient>) {
-  const store = new TokenStore(local.database, client);
+  const store = new TokenStore(local.database, new SocialClients([client]));
   const get = store.get.bind(store);
   return vi
     .spyOn(TokenStore.prototype, 'get')
@@ -1959,7 +1960,7 @@ it('reconstruye la capacidad de imagen de una sesión antigua una sola vez sin c
   await local.database.db.execute(
     sql`update social_credentials set can_upload_images=null,version=version+1,updated_at=now() where social_account_id=${d.accountId}`,
   );
-  const store = new TokenStore(local.database, d.client);
+  const store = new TokenStore(local.database, new SocialClients([d.client]));
   const report = vi.fn();
   const open = vi.spyOn(d.client, 'session');
   try {
@@ -1982,7 +1983,7 @@ it('revalida el permiso durante la aprobación de un reintento con imagen', asyn
   const pending = await d.retry();
   const id = pending.json().approvalId;
   expect(await d.approval(id)).toMatchObject({ status: 'pending' });
-  const store = new TokenStore(local.database, d.client);
+  const store = new TokenStore(local.database, new SocialClients([d.client]));
   const before = await store.get(d.scope, d.accountId);
   d.calls.imageScope = false;
   await store.get(d.scope, d.accountId, before);
@@ -2017,7 +2018,7 @@ it.each(['rotate', 'disconnect'])(
     const d = await liveJob();
     const job = await d.enqueue();
     const claim = await d.worker.claim({ ...d.scope, id: job.id, version: 1 });
-    const store = new TokenStore(local.database, d.client);
+    const store = new TokenStore(local.database, new SocialClients([d.client]));
     const revision = await store.get(d.scope, d.accountId);
     if (change === 'rotate') await store.get(d.scope, d.accountId, revision);
     else await rest(d.key, 'accounts/' + d.accountId, undefined, 'DELETE');
@@ -2036,7 +2037,7 @@ it('un 401 de una credencial anterior no revoca la versión renovada', async () 
   const d = await liveJob();
   const job = await d.enqueue();
   const claim = await d.worker.claim({ ...d.scope, id: job.id, version: 1 });
-  const store = new TokenStore(local.database, d.client);
+  const store = new TokenStore(local.database, new SocialClients([d.client]));
   const before = await store.get(d.scope, d.accountId);
   expect(await d.worker.dispatch(claim!, before)).toBe(true);
   const fresh = await store.get(d.scope, d.accountId, before);

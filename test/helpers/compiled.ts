@@ -59,6 +59,12 @@ export const { SimulatedGateway } = requireCompiled(
 export const { BlueskyClient } = requireCompiled(
   '../../dist/adapters/social-sdk/bluesky.js',
 ) as typeof import('../../dist/adapters/social-sdk/bluesky.js');
+export const { SocialClients } = requireCompiled(
+  '../../dist/adapters/social-sdk/client.js',
+) as typeof import('../../dist/adapters/social-sdk/client.js');
+export const { LinkedInClient, hashtags } = requireCompiled(
+  '../../dist/adapters/social-sdk/linkedin.js',
+) as typeof import('../../dist/adapters/social-sdk/linkedin.js');
 export const { TokenStore } = requireCompiled(
   '../../dist/adapters/postgres/publishing/tokens.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/tokens.js');

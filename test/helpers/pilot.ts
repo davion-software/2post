@@ -11,7 +11,10 @@ import {
   provisioning,
 } from './compiled.js';
 
-export async function pilot(bluesky?: { origin: string; key: string }) {
+export async function pilot(
+  bluesky?: { origin: string; key: string },
+  linkedin?: Record<string, string>,
+) {
   developmentDatabases(process.env);
   const url = new URL(process.env.TEST_DATABASE_URL!);
   const pool = new Pool({ connectionString: url.href, max: 1 });
@@ -39,6 +42,7 @@ export async function pilot(bluesky?: { origin: string; key: string }) {
         API_KEY_PEPPER: pepper,
         BLUESKY_PILOT_ORIGIN: bluesky?.origin,
         SOCIAL_CREDENTIAL_KEY: bluesky?.key,
+        ...linkedin,
       }),
     );
     await app.listen(0, '127.0.0.1');

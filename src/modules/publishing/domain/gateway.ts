@@ -10,14 +10,23 @@ import {
 const limits = {
   x: { maxLength: 280, countingMethod: 'weighted' },
   bluesky: { maxLength: 300, maxTextBytes: 3000, countingMethod: 'graphemes' },
-  linkedin: { maxLength: 3000, countingMethod: 'code_points' },
+  linkedin: { maxLength: 3000, countingMethod: 'utf16_code_units' },
 };
 const segmenter = new Intl.Segmenter('es', { granularity: 'grapheme' });
 type Network = (typeof networks)[number];
-export function catalog(test: boolean, pilot = false) {
+const lexicons =
+  'https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/';
+const linkedinDocs =
+  'https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/';
+const sources: Record<Network, string[]> = {
+  x: [],
+  bluesky: [lexicons + 'feed/post.json', lexicons + 'embed/images.json'],
+  linkedin: [linkedinDocs + 'posts-api', linkedinDocs + 'images-api'],
+};
+export function catalog(test: boolean, live: readonly string[] = []) {
   return {
     data: networks.map((network) =>
-      test || (pilot && network === 'bluesky')
+      test || live.includes(network)
         ? {
             network,
             availability: test ? 'test_only' : 'available',
@@ -25,14 +34,15 @@ export function catalog(test: boolean, pilot = false) {
             text: { ...limits[network], allowEmptyWithMedia: true },
             media: {
               maxImages: 1,
-              mimeTypes,
+              mimeTypes: imageTypes(network),
               maxBytes: imageLimit(network),
               dimensions: null,
               altText: true,
             },
             reconciliation: 'unsupported',
             idempotentCreate: false,
-            providerTransformations: test ? [] : ['cdn_image_reencoding'],
+            providerTransformations:
+              test || network !== 'bluesky' ? [] : ['cdn_image_reencoding'],
             cost:
               network === 'x'
                 ? {
@@ -41,19 +51,20 @@ export function catalog(test: boolean, pilot = false) {
                     priceVerifiedAt: null,
                   }
                 : null,
-            verifiedAt: test ? null : '2026-12-16T15:30:15.397Z',
-            sourceUrls: test
-              ? []
-              : [
-                  'https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json',
-                  'https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/images.json',
-                ],
+            // LinkedIn sigue sin una publicación real comprobada (G-02).
+            verifiedAt:
+              test || network !== 'bluesky' ? null : '2026-12-16T15:30:15.397Z',
+            sourceUrls: test ? [] : sources[network],
           }
         : { network, availability: 'unavailable' },
     ),
     nextCursor: null,
   };
 }
+const imageTypes = (network: Network): readonly string[] =>
+  network === 'linkedin'
+    ? mimeTypes.filter((type) => type !== 'image/webp')
+    : mimeTypes;
 const imageLimit = (network: Network) =>
   network === 'bluesky' ? 2000000 : maxImageBytes;
 export const smallestImageLimit = Math.min(...networks.map(imageLimit));
@@ -86,7 +97,7 @@ type Issue = { code: string; length?: number; [key: string]: unknown };
 function characterCount(network: Network, text: string) {
   return network === 'bluesky'
     ? Array.from(segmenter.segment(text)).length
-    : Array.from(text).length;
+    : text.length;
 }
 function textErrors(network: Network, text: string): Issue[] {
   const rule = limits[network];
@@ -118,6 +129,14 @@ export function inspect(network: Network, text: string, stored?: StoredImage) {
       field: 'media[0].bytes',
       value: image.bytes,
       limit: imageLimit(network),
+    });
+  const allowed = imageTypes(network);
+  if (image && !allowed.includes(image.mimeType))
+    errors.push({
+      code: 'media_invalid_for_network',
+      field: 'media[0].mimeType',
+      value: image.mimeType,
+      allowed,
     });
   const link = network === 'x' && extractUrls(text).length > 0;
   return {

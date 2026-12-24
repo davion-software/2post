@@ -1,6 +1,6 @@
 # 2post: requisitos y diseño técnico
 
-Versión: 0.15. Fecha: 2026-12-16. Estado: diseño objetivo. Las guías de [P1](references/P1.md), [P2](references/P2.md), [P3](references/P3.md), [P4](references/P4.md), [P5](references/P5.md), [P6](references/P6.md), [P7](references/P7.md) y [P8](references/P8.md) enumeran los contratos ejecutables en local. El piloto opcional de Bluesky devuelve `available` para texto y una imagen, con fecha y fuentes de verificación. Usa un cliente OAuth local y desconexión `local_only` según el [ADR 0014](adr/0014-bluesky-local.md).
+Versión: 0.15. Fecha: 2026-12-16. Estado: diseño objetivo. Las guías de [P1](references/P1.md), [P2](references/P2.md), [P3](references/P3.md), [P4](references/P4.md), [P5](references/P5.md), [P6](references/P6.md), [P7](references/P7.md), [P8](references/P8.md) y [P9](references/P9.md) enumeran los contratos ejecutables en local. El piloto opcional de Bluesky devuelve `available` para texto y una imagen, con fecha y fuentes de verificación. Usa un cliente OAuth local y desconexión `local_only` según el [ADR 0014](adr/0014-bluesky-local.md). LinkedIn personal es opcional y conserva `verifiedAt: null` hasta su prueba real.
 
 Fuentes: [PRD](PRD.md), [brief del founder](references/PRODUCT-BRIEF.md) y [verificación de integraciones](references/INTEGRATION-RESEARCH.md). El PRD gobierna alcance y aceptación. Este documento define contratos y mecanismos. [Backend Schema](BACKEND-SCHEMA.md) gobierna persistencia. [Implementation Plan](IMPLEMENTATION-PLAN.md) gobierna el orden de entrega.
 
@@ -142,6 +142,8 @@ La conexión siempre culmina con consentimiento humano en el proveedor, incluso 
 6. Emitir `account.connected`. Una reconexión reemplaza credenciales con control de versión y conserva el `SocialAccount.id` si la identidad externa es la misma.
 
 En el piloto local de Bluesky, la [prueba de P4](references/P4.md) verificó que las renovaciones simultáneas comparten el resultado y que la reconexión conserva la identidad. El código `consent_denied` identifica una negativa explícita. Un error del servidor OAuth o una respuesta contradictoria devuelven `oauth_failed`. El único reintento por timeout de OAuth ocurre al preparar la redirección, antes del consentimiento.
+
+En LinkedIn personal no hay renovación. Al caducar el consentimiento de 60 días, el worker marca la cuenta como `reconnect_required` antes de enviar, según el [ADR 0023](adr/0023-linkedin-personal.md).
 
 Una conexión puede administrar varias cuentas, dentro de una sola marca, workspace y entorno. La misma identidad externa puede conectarse en otro workspace con su propio OAuth (PRD ACC-09); esa conexión tiene credenciales propias y no se enlaza con la primera. No se asume independencia en el proveedor: algunos comparten o rotan tokens por app y cuenta, así que un refresh o reconexión en un workspace puede invalidar la sesión de otro, que pasa a reconnect_required al detectarlo. Bluesky puede requerir una sesión con claves adicionales, por lo que se cifra un payload versionado del adapter, no solo dos columnas de token. El refresh está serializado por conexión con lease durable y compare-and-set de revisión. Si se pierde la respuesta de una rotación de token, marcar `reconnect_required` cuando no haya recuperación segura.
 

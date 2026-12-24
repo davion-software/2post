@@ -1,5 +1,7 @@
 import { AppConfig } from '../../config/environment.js';
 import { BlueskyClient } from './bluesky.js';
+import { LinkedInClient } from './linkedin.js';
+import { SocialClients, type SocialClient } from './client.js';
 import { Module } from '@nestjs/common';
 
 // Cargar los módulos ESM no construye clientes ni resuelve credenciales sociales.
@@ -39,8 +41,32 @@ export const DIRECT_SDK = Symbol('DIRECT_SDK');
         return origin && key ? new BlueskyClient(sdk, origin, key) : null;
       },
     },
+    {
+      provide: LinkedInClient,
+      inject: [DIRECT_SDK, AppConfig],
+      useFactory: (sdk: DirectSdk, config: AppConfig) => {
+        const {
+          LINKEDIN_ENABLED,
+          PUBLIC_ORIGIN,
+          LINKEDIN_PILOT_ORIGIN,
+          LINKEDIN_CLIENT_ID: clientId,
+          LINKEDIN_CLIENT_SECRET: clientSecret,
+          SOCIAL_CREDENTIAL_KEY: key,
+        } = config.values;
+        const origin = LINKEDIN_ENABLED ? PUBLIC_ORIGIN : LINKEDIN_PILOT_ORIGIN;
+        return origin && key && clientId && clientSecret
+          ? new LinkedInClient(sdk, origin, key, { clientId, clientSecret })
+          : null;
+      },
+    },
+    {
+      provide: SocialClients,
+      inject: [BlueskyClient, LinkedInClient],
+      useFactory: (...clients: (SocialClient | null)[]) =>
+        new SocialClients(clients),
+    },
     { provide: DIRECT_SDK, useFactory: loadDirectSdk },
   ],
-  exports: [DIRECT_SDK, BlueskyClient],
+  exports: [DIRECT_SDK, BlueskyClient, LinkedInClient, SocialClients],
 })
 export class DirectSdkModule {}

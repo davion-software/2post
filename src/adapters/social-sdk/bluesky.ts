@@ -1,4 +1,10 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import {
+  attachment,
+  refusal,
+  RefreshPostponed,
+  retryAfterSeconds,
+  SocialClient,
+} from './client.js';
 import type {
   BlueskyOAuthSession,
   ConnectionAttempt,
@@ -14,55 +20,22 @@ export type OAuthSession = BlueskyOAuthSession;
 const legacyScope = 'atproto repo:app.bsky.feed.post?action=create';
 const imageScope = 'blob:image/*';
 const scope = legacyScope + ' ' + imageScope;
-// El token de renovación no llegó a enviarse y sigue siendo válido.
-export class RefreshPostponed extends Error {}
 
-export class BlueskyClient {
-  readonly redirectUri: string;
+export class BlueskyClient extends SocialClient<OAuthSession> {
+  readonly network = 'bluesky';
   constructor(
     private sdk: DirectSdk,
-    readonly origin: string,
-    private key: string,
+    origin: string,
+    key: string,
     readonly transport: typeof fetch = pinnedFetch,
   ) {
-    this.redirectUri = origin + '/connect/callback';
+    super(origin, key);
   }
-  seal(value: unknown, binding: string) {
-    const iv = randomBytes(12);
-    const cipher = createCipheriv(
-      'aes-256-gcm',
-      Buffer.from(this.key, 'hex'),
-      iv,
-    );
-    cipher.setAAD(Buffer.from(binding));
-    const data = Buffer.concat([
-      cipher.update(JSON.stringify(value), 'utf8'),
-      cipher.final(),
-    ]);
-    return [
-      'v1',
-      iv.toString('base64url'),
-      cipher.getAuthTag().toString('base64url'),
-      data.toString('base64url'),
-    ].join('.');
+  identity(session: OAuthSession) {
+    return { externalId: session.did, name: session.handle ?? session.did };
   }
-  open(sealed: string, binding: string): unknown {
-    const [v, iv, tag, data] = sealed.split('.');
-    if (v !== 'v1' || !iv || !tag || !data)
-      throw new Error('Invalid credential');
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      Buffer.from(this.key, 'hex'),
-      Buffer.from(iv, 'base64url'),
-    );
-    decipher.setAAD(Buffer.from(binding));
-    decipher.setAuthTag(Buffer.from(tag, 'base64url'));
-    return JSON.parse(
-      Buffer.concat([
-        decipher.update(Buffer.from(data, 'base64url')),
-        decipher.final(),
-      ]).toString('utf8'),
-    );
+  canRefresh() {
+    return true;
   }
   get metadata() {
     if (!this.origin.startsWith('https://')) return;
@@ -301,49 +274,4 @@ function confirmed(did: string, uri: string, cid: unknown): Result {
     externalId: uri,
     externalUrl: 'https://bsky.app/profile/' + did + '/post/' + rkey,
   };
-}
-
-function retryAfterSeconds(headers: Headers, now: number) {
-  const value = headers.get('retry-after');
-  if (!value) return;
-  if (/^\d+$/.test(value)) return Number(value);
-  const deadline = httpDate(value);
-  if (deadline === undefined) return;
-  const reference = httpDate(headers.get('date')) ?? now;
-  return Math.max(0, Math.ceil((deadline - reference) / 1000));
-}
-function httpDate(value: string | null) {
-  if (!value) return;
-  const time = Date.parse(value);
-  if (Number.isFinite(time) && new Date(time).toUTCString() === value)
-    return time;
-}
-
-function refusal(
-  status: number | undefined,
-  retryAfter?: number,
-): Result | undefined {
-  if (status === 429)
-    return {
-      kind: 'failed',
-      safeToRetry: true,
-      code: 'provider_rate_limited',
-      retryAfter,
-    };
-  if (status === 401)
-    return { kind: 'failed', safeToRetry: false, code: 'reconnect_required' };
-  if (status === 400 || status === 403)
-    return { kind: 'failed', safeToRetry: false, code: 'provider_rejected' };
-}
-
-function attachment(image: NonNullable<CreateInput['image']>) {
-  const blob = new Blob([new Uint8Array(image.payload)], {
-    type: image.mimeType,
-  });
-  return {
-    kind: 'image',
-    mimeType: blob.type,
-    altText: image.altText,
-    source: { kind: 'blob', blob, fingerprint: image.sha256 },
-  } as const;
 }

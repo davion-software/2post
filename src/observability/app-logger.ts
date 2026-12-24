@@ -123,7 +123,7 @@ export class AppLogger implements LoggerService {
     this.logger.info(
       {
         ...fields,
-        provider: fields.environment === 'test' ? 'simulated' : 'bluesky',
+        provider: fields.environment === 'test' ? 'simulated' : fields.network,
       },
       'Publication job',
     );

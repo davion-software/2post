@@ -55,7 +55,7 @@ import { account, autonomyPolicy } from './accounts.js';
 import { deliveries, listPosts, edit, visibleBrands } from './posts.js';
 import { review, listReviews, lockWorkspace, invalidate } from './approvals.js';
 import { connectLink, connectionStatus, disconnect } from './connect.js';
-import type { BlueskyClient } from '../../social-sdk/bluesky.js';
+import type { SocialClients } from '../../social-sdk/client.js';
 import { mutate } from './mutations.js';
 import { apiLimit } from './limits.js';
 import { submit } from './send.js';
@@ -123,7 +123,7 @@ async function executeRoute(
   s: Session,
   c: PublishingCommand,
   status: number,
-  client: BlueskyClient | null,
+  clients: SocialClients,
 ) {
   switch (c.op) {
     case 'propose_transfer':
@@ -150,7 +150,7 @@ async function executeRoute(
   if ('brandId' in c.body && c.body.brandId) scopeFor(s, c.body.brandId);
   switch (c.op) {
     case 'create_connect_link':
-      return connectLink(s, c, client);
+      return connectLink(s, c, clients);
     case 'get_connect_session':
       return connectionStatus(s, c.params.sessionId!);
     case 'disconnect_account':
@@ -190,7 +190,7 @@ export class PostgresPublishing extends Publishing {
   constructor(
     private readonly database: DatabaseService,
     private readonly secret: string,
-    private client: BlueskyClient | null,
+    private clients: SocialClients,
   ) {
     super();
     this.keys = new KeyMaterial(secret);
@@ -287,19 +287,20 @@ export class PostgresPublishing extends Publishing {
       );
     const execute = async (tx: Tx) => {
       const endpoint: Endpoint = endpoints[command.op];
-      if (!this.client && command.op !== 'list_networks')
+      if (!this.clients.networks.length && command.op !== 'list_networks')
         checkPilot(initial, command);
       const c = checkCommand(command);
       const view = await authorizeRequest(tx, initial, c, endpoint, () =>
         this.access(tx, ctx),
       );
-      if (command.op === 'list_networks') return networks(view, !!this.client);
+      if (command.op === 'list_networks')
+        return networks(view, this.clients.networks);
       if (c.op !== 'withdraw_approval' && !can(view, endpoint.scope))
         denied(endpoint.scope);
       const s = await this.openSession(tx, view, ctx);
 
       const status = endpoint.status ?? 200;
-      const data = await executeRoute(s, c, status, this.client);
+      const data = await executeRoute(s, c, status, this.clients);
       const validated = (
         status === 202 ? submissionResult : results[c.op]
       ).safeParse(JSON.parse(JSON.stringify(data)));
@@ -407,11 +408,11 @@ async function rate(
   );
 }
 
-function networks(view: Authority, pilot: boolean) {
+function networks(view: Authority, live: string[]) {
   if (!can(view, 'accounts:read')) denied('accounts:read');
   return {
     status: 200,
-    data: catalog(view.actor.environment === 'test', pilot),
+    data: catalog(view.actor.environment === 'test', live),
   };
 }
 

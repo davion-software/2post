@@ -36,13 +36,13 @@ it('declares deterministic outcomes without issuing a provider request', () => {
   expect(gateway.outcome('rate_limited', 1)).toBe('rate_limited');
   expect(gateway.outcome('reconnect_required', 1)).toBe('reconnect_required');
 });
-it('counts weighted text, grapheme clusters and code points using the simulator catalog', () => {
+it('counts weighted text, grapheme clusters and UTF-16 units using the simulator catalog', () => {
   expect(inspect('bluesky', '👨‍👧'.repeat(270)).errors).toEqual([]);
   expect(inspect('bluesky', '👨‍👧'.repeat(300)).errors[0]).toMatchObject({
     field: 'text.bytes',
     limit: 3000,
   });
-  expect(inspect('linkedin', '😀'.repeat(3001)).errors[0]?.length).toBe(3001);
+  expect(inspect('linkedin', '😀'.repeat(1501)).errors[0]?.length).toBe(3002);
   expect(inspect('x', '漢'.repeat(141)).errors[0]?.length).toBe(282);
   expect(inspect('x', 'https://example.com')).toMatchObject({
     xChargeMicros: 0,
@@ -136,4 +136,23 @@ it('aplica el calendario con jitter, prioriza Retry-After y cierra tras cinco in
   expect(retryDelay(1, 0, 1)).toBe(6000);
   expect(retryDelay(1, 90)).toBe(90000);
   expect(retryDelay(2, 3601)).toBeNull();
+});
+
+it('LinkedIn cuenta como la red y rechaza WebP antes de aceptar el envío', () => {
+  expect(inspect('linkedin', 'a'.repeat(3000)).errors).toEqual([]);
+  expect(inspect('linkedin', '😀'.repeat(1501)).errors).toMatchObject([
+    { code: 'content_invalid_for_network', length: 3002 },
+  ]);
+  const image = {
+    mediaId: 'a',
+    sha256: 'b',
+    bytes: 10,
+    width: 1,
+    height: 1,
+    mimeType: 'image/webp',
+  } as const;
+  expect(inspect('linkedin', 'Hola', image).errors).toMatchObject([
+    { code: 'media_invalid_for_network', field: 'media[0].mimeType' },
+  ]);
+  expect(inspect('bluesky', 'Hola', image).errors).toEqual([]);
 });

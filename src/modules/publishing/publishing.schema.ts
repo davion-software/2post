@@ -596,7 +596,7 @@ export const connections = pgTable(
     }),
     check(
       'connect_state',
-      sql`status in ('pending','starting','authorizing','exchanging','completed','failed','expired') and (status='completed')=(social_account_id is not null) and (environment='test' or network='bluesky')`,
+      sql`status in ('pending','starting','authorizing','exchanging','completed','failed','expired') and (status='completed')=(social_account_id is not null) and (environment='test' or network in ('bluesky','linkedin'))`,
     ),
     index('connect_expiry').on(t.expiresAt),
   ],

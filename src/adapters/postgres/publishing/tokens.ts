@@ -10,9 +10,10 @@ import type { DatabaseService } from '../database.service.js';
 import { clock, type Tx } from '../access/directory.js';
 import {
   RefreshPostponed,
-  type BlueskyClient,
-  type OAuthSession,
-} from '../../social-sdk/bluesky.js';
+  type SocialClient,
+  type SocialClients,
+  type SocialSession,
+} from '../../social-sdk/client.js';
 import { change, type Scope } from './session.js';
 
 export const binding = (b: Scope, id: string) =>
@@ -75,12 +76,19 @@ export async function revoke(tx: Tx, accountId: string, revision: Revision) {
 }
 type Row = typeof credentials.$inferSelect;
 export type Revision = Pick<Row, 'id' | 'version'>;
-export type Ticket = Revision & { session: OAuthSession };
+export type Ticket = Revision & { session: SocialSession };
 type Step =
   | { kind: 'wait' }
   | { kind: 'ready'; value: Ticket }
   | { kind: 'expired'; revision: Revision }
-  | { kind: 'refresh'; row: Row; session: OAuthSession; lease: string };
+  | { kind: 'lapsed'; revision: Revision }
+  | {
+      kind: 'refresh';
+      row: Row;
+      session: SocialSession;
+      lease: string;
+      client: SocialClient;
+    };
 export class CredentialError extends Error {
   constructor(
     readonly code:
@@ -99,14 +107,15 @@ export class CredentialError extends Error {
 export class TokenStore {
   constructor(
     private db: DatabaseService,
-    private client: BlueskyClient,
+    private clients: SocialClients,
   ) {}
   async restorePermissions(reportError: (error: unknown) => void) {
     let cursor: string | undefined;
     for (;;) {
-      const rows: Row[] = await this.db.db
-        .select()
+      const rows: { row: Row; network: string }[] = await this.db.db
+        .select({ row: credentials, network: socialAccounts.network })
         .from(credentials)
+        .innerJoin(socialAccounts, eq(socialAccounts.id, credentials.accountId))
         .where(
           and(
             isNull(credentials.canUpload),
@@ -117,14 +126,13 @@ export class TokenStore {
         .orderBy(credentials.id)
         .limit(100);
       if (!rows.length) return;
-      for (const row of rows) {
+      for (const { row, network } of rows) {
         cursor = row.id;
-        let session: OAuthSession;
+        const client = this.clients.get(network);
+        if (!client) continue;
+        let session: SocialSession;
         try {
-          session = this.client.session(
-            row.sealed,
-            binding(row, row.accountId),
-          );
+          session = client.session(row.sealed, binding(row, row.accountId));
         } catch (error) {
           reportError(error);
           continue;
@@ -132,7 +140,7 @@ export class TokenStore {
         await this.db.db
           .update(credentials)
           .set({
-            canUpload: this.client.canUpload(session),
+            canUpload: client.canUpload(session),
             version: sql`version+1`,
             updatedAt: sql`clock_timestamp()`,
           })
@@ -163,6 +171,7 @@ export class TokenStore {
         continue;
       }
       if (next.kind === 'ready') return next.value;
+      if (next.kind === 'lapsed') return this.lapse(id, next.revision);
       if (next.kind === 'expired') {
         return this.invalidateRotation(id, next.revision);
       }
@@ -176,21 +185,24 @@ export class TokenStore {
     refreshIfCurrent?: Revision,
   ): Promise<Step> {
     return this.db.db.transaction(async (tx) => {
-      const [row] = await tx
-        .select()
+      const [found] = await tx
+        .select({ row: credentials, network: socialAccounts.network })
         .from(credentials)
+        .innerJoin(socialAccounts, eq(socialAccounts.id, credentials.accountId))
         .where(scoped(b, id))
-        .for('update');
-      if (!row || b.environment !== 'live')
+        .for('update', { of: credentials });
+      const row = found?.row;
+      const client = found && this.clients.get(found.network);
+      if (!row || !client || b.environment !== 'live')
         throw new CredentialError('account_reconnect_required');
       const now = await clock(tx);
       if (row.leaseUntil)
         return row.leaseUntil > now
           ? { kind: 'wait' }
           : { kind: 'expired', revision: row };
-      let session: OAuthSession;
+      let session: SocialSession;
       try {
-        session = this.client.session(row.sealed, binding(b, id));
+        session = client.session(row.sealed, binding(b, id));
       } catch (error) {
         throw new CredentialError('credential_unreadable', error);
       }
@@ -199,28 +211,34 @@ export class TokenStore {
           kind: 'ready',
           value: { id: row.id, version: row.version, session },
         };
+      if (!client.canRefresh(session)) return { kind: 'lapsed', revision: row };
       const lease = randomUUID();
       await tx
         .update(credentials)
         .set({ ...change(now), lease, leaseUntil: new Date(+now + 60000) })
         .where(eq(credentials.id, row.id));
-      return { kind: 'refresh', row, lease, session };
+      return { kind: 'refresh', row, lease, session, client };
     });
   }
   private async rotate({
     row,
     session,
     lease,
+    client,
   }: Extract<Step, { kind: 'refresh' }>) {
     try {
-      const fresh = await this.client.refresh(session);
-      if (fresh.did !== session.did) throw new Error('Identity changed');
-      const sealed = this.client.seal(fresh, binding(row, row.accountId));
+      const fresh = await client.refresh(session);
+      if (
+        client.identity(fresh).externalId !==
+        client.identity(session).externalId
+      )
+        throw new Error('Identity changed');
+      const sealed = client.seal(fresh, binding(row, row.accountId));
       const saved = await this.db.db
         .update(credentials)
         .set({
           sealed,
-          canUpload: this.client.canUpload(fresh),
+          canUpload: client.canUpload(fresh),
           version: sql`version+1`,
           updatedAt: sql`clock_timestamp()`,
           lease: null,
@@ -268,6 +286,15 @@ export class TokenStore {
       .where(and(eq(credentials.id, row.id), eq(credentials.lease, lease)));
     throw new CredentialError('refresh_postponed', cause);
   }
+  // El consentimiento terminó y la red no ofrece renovarlo.
+  private async lapse(accountId: string, revision: Revision): Promise<never> {
+    const removed = await this.db.db.transaction((tx) =>
+      revoke(tx, accountId, revision),
+    );
+    throw new CredentialError(
+      removed ? 'account_reconnect_required' : 'credential_changed',
+    );
+  }
   private async invalidateRotation(
     accountId: string,
     revision: Revision,
@@ -285,7 +312,7 @@ export class TokenStore {
 
 function needsRefresh(
   row: Revision,
-  session: OAuthSession,
+  session: SocialSession,
   now: Date,
   refreshIfCurrent?: Revision,
 ) {

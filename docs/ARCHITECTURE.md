@@ -17,7 +17,7 @@ Coloca cada funcionalidad en `src/modules/<nombre>/`. Incorpora únicamente las 
 
 La [aceptación de P2](adr/0012-aceptacion-y-revision.md) utiliza contratos compartidos de publicación. El dominio calcula contenido, horarios, costes simulados y estados. El adaptador de PostgreSQL coordina la transacción y las credenciales. La pantalla de revisión usa un controlador separado de REST y MCP.
 
-El [ADR 0013](adr/0013-ejecucion-durable.md) detalla la entrega mediante pg-boss. El worker compone el simulador y el adaptador de persistencia. La API escribe en el outbox dentro de la transacción editorial. El [ADR 0014](adr/0014-bluesky-local.md) describe la cola independiente del piloto de Bluesky y la gestión de credenciales entre API y worker.
+El [ADR 0013](adr/0013-ejecucion-durable.md) detalla la entrega mediante pg-boss. El worker compone el simulador y el adaptador de persistencia. La API escribe en el outbox dentro de la transacción editorial. El [ADR 0014](adr/0014-bluesky-local.md) describe la cola independiente del piloto de Bluesky y la gestión de credenciales entre API y worker. El [ADR 0023](adr/0023-linkedin-personal.md) generaliza ese cliente para cada red e incorpora LinkedIn personal.
 
 ## Compartir infraestructura
 
