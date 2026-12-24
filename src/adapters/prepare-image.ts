@@ -77,14 +77,15 @@ function losslessWebp(input: Buffer) {
   }
   return fail('media_invalid');
 }
+// Una descarga no declara el tipo: el servidor de origen puede equivocarse.
 export async function prepareImage(
-  body: PublishingCommand<'upload_image'>['body'],
   input: Buffer,
+  body: { altText?: string; mimeType?: ImageInfo['mimeType'] },
 ): Promise<PreparedImage> {
   const format = detect(input);
   if (format === 'png') checkPng(input);
   const mimeType = `image/${format}` as const;
-  if (body.mimeType !== mimeType) fail('media_invalid');
+  if (body.mimeType && body.mimeType !== mimeType) fail('media_invalid');
   const source = await inspectSource(input, format);
   return converting.run(async () => {
     const full = await encode(source);

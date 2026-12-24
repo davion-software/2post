@@ -73,6 +73,10 @@ export const errorMessages: Record<string, string> = {
   media_too_large: 'La imagen supera el tamaño o los píxeles permitidos.',
   media_not_found: 'La imagen no existe en esta marca o ha caducado.',
   media_not_ready: 'La imagen todavía no está disponible.',
+  media_url_not_allowed:
+    'La URL de la imagen debe ser HTTPS pública, en el puerto 443 y sin credenciales.',
+  media_fetch_failed:
+    'No se pudo descargar la imagen. Comprueba que la URL la abre sin iniciar sesión.',
   media_busy: 'Hay demasiadas imágenes en proceso. Repite en unos segundos.',
   media_upload_failed: 'La red no aceptó la carga de la imagen.',
   media_reconnect_required:

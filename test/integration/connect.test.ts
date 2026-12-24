@@ -875,15 +875,12 @@ it('prepara una sola vez la foto orientada, hereda imagen y alt por cuenta y pub
     externalId: uri,
   });
 });
-it('rechaza MIME falso, corrupción, exceso, importación por URL y referencias fuera de marca o entorno', async () => {
+it('rechaza MIME falso, corrupción, exceso y referencias fuera de marca o entorno', async () => {
   const { key, owner, brandId } = await fixture();
   const original = await sourcePhoto();
   for (const r of [
     await upload(key, brandId, original, 'image/png'),
     await upload(key, brandId, original.subarray(0, 100)),
-    await rest(key, 'media?brandId=' + brandId, {
-      sourceUrl: 'http://127.0.0.1/',
-    }),
     await upload(key, brandId, Buffer.from('<svg/>'), 'image/svg+xml'),
   ])
     expect(r.statusCode, r.body).toBeGreaterThanOrEqual(400);

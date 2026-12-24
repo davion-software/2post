@@ -62,6 +62,9 @@ it('documenta los formatos REST y separa la carga base64 de MCP', () => {
       requestBody: {
         required: true,
         content: {
+          'application/json': {
+            schema: { required: ['sourceUrl'], additionalProperties: false },
+          },
           'image/png': { schema: { format: 'binary' } },
           'image/jpeg': { schema: { format: 'binary' } },
           'image/webp': { schema: { format: 'binary' } },

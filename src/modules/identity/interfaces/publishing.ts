@@ -80,6 +80,7 @@ export function restCommand(req: FastifyRequest): PublishingRequest {
 }
 const tools: Operation[] = [
   'upload_image',
+  'import_image',
   'get_media',
   'list_events',
   'get_event',
@@ -118,7 +119,9 @@ function toolSchema(op: Operation) {
   }
   for (const p of e.path.matchAll(/:(\w+)/g)) shape[p[1]!] = z.uuid();
   if (e.method === 'PATCH') shape.expectedVersion = z.number().int().positive();
-  const optionalKey = op === 'create_post' || op === 'upload_image';
+  const optionalKey = ['create_post', 'upload_image', 'import_image'].includes(
+    op,
+  );
   if (e.idempotent || optionalKey || op === 'update_scheduled_publication') {
     const key = z.string().min(16).max(128);
     shape.idempotencyKey = optionalKey ? key.optional() : key;
@@ -220,21 +223,23 @@ export function registerPublishing(
             ![
               'create_post',
               'upload_image',
+              'import_image',
               'create_connect_link',
               'review_approval',
             ].includes(op),
           idempotentHint:
             read || !!e.idempotent || op === 'update_scheduled_publication',
           openWorldHint:
-            view.data.actor.environment === 'live' &&
-            [
-              'publish',
-              'publish_post',
-              'schedule_post',
-              'update_scheduled_publication',
-              'retry_publication',
-              'create_connect_link',
-            ].includes(op),
+            op === 'import_image' ||
+            (view.data.actor.environment === 'live' &&
+              [
+                'publish',
+                'publish_post',
+                'schedule_post',
+                'update_scheduled_publication',
+                'retry_publication',
+                'create_connect_link',
+              ].includes(op)),
         },
       },
       async (args) => {
@@ -280,6 +285,7 @@ function supportsOperation(op: Operation, v: DirectoryView) {
       'get_connect_session',
       'get_media',
       'upload_image',
+      'import_image',
       'list_events',
       'get_event',
     ].includes(op)

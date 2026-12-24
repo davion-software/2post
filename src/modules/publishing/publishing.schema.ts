@@ -680,6 +680,9 @@ export const images = pgTable(
     height: integer('height').notNull(),
     sha256: text('sha256').notNull(),
     altText: text('alt_text'),
+    // Solo el dominio y la huella. La URL completa puede estar firmada.
+    sourceHost: text('source_host'),
+    sourceSha256: text('source_sha256'),
     payload: privateBytes('payload'),
     originalWidth: integer('original_width'),
     originalHeight: integer('original_height'),
@@ -702,6 +705,10 @@ export const images = pgTable(
     check(
       'media_integrity',
       sql`sha256 ~ '^[a-f0-9]{64}$' and ((status='ready' and payload is not null and octet_length(payload)=bytes and encode(sha256(payload),'hex')=sha256) or (status in ('reserved','deleted') and payload is null))`,
+    ),
+    check(
+      'media_source',
+      sql`num_nonnulls(source_host,source_sha256) in (0,2) and (source_host is null or (length(source_host) between 1 and 255 and source_sha256 ~ '^[a-f0-9]{64}$'))`,
     ),
     check(
       'media_original',

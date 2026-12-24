@@ -108,3 +108,6 @@ export const { initSentry, captureFailure, captureAlert, flushSentry } =
   requireCompiled(
     '../../dist/observability/sentry.js',
   ) as typeof import('../../dist/observability/sentry.js');
+export const { imageSource } = requireCompiled(
+  '../../dist/adapters/image-source.js',
+) as typeof import('../../dist/adapters/image-source.js');

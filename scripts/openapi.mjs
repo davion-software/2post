@@ -180,6 +180,12 @@ const binary = { type: 'string', format: 'binary' };
 const imageRequest = {
   required: true,
   content: {
+    'application/json': {
+      schema: z.toJSONSchema(
+        endpoints.import_image.schema.omit({ brandId: true }),
+        { io: 'input' },
+      ),
+    },
     'image/jpeg': { schema: binary },
     'image/png': { schema: binary },
     'image/webp': { schema: binary },
@@ -200,6 +206,8 @@ function publishingPaths() {
   /** @type {Record<string, Record<string,unknown>>} */
   const paths = {};
   for (const op of operations) {
+    // Comparte ruta con upload_image, que describe todos los cuerpos admitidos.
+    if (op === 'import_image') continue;
     /** @type {import('../dist/modules/publishing/publishing.contracts.js').Endpoint} */
     const e = endpoints[op];
     const route = '/v1/' + e.path.replace(/:(\w+)/g, '{$1}');
@@ -255,7 +263,8 @@ function publishingPaths() {
       op === 'upload_image'
         ? {
             ...detail,
-            summary: 'Sube una imagen binaria o multipart de hasta 5 MiB.',
+            summary:
+              'Prepara una imagen de hasta 5 MiB, enviada en binario o multipart, o descargada de sourceUrl.',
             requestBody: imageRequest,
             parameters: [
               ...detail.parameters,

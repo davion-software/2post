@@ -4,7 +4,7 @@ import {
   PublishingError,
   type RequestContext,
 } from '../../publishing/publishing.contracts.js';
-import { imageUpload } from './image-upload.js';
+import { imageCommand } from './image-upload.js';
 import { requestContext, restCommand, publishingPaths } from './publishing.js';
 import { All, Controller, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -94,9 +94,7 @@ export class ContextController {
         req.routeOptions.url === '/v1/media' && req.method === 'POST';
       const { data, status } = await this.publishing.execute(
         ctx,
-        upload
-          ? { op: 'upload_image', read: () => imageUpload(req) }
-          : restCommand(req),
+        upload ? imageCommand(req) : restCommand(req),
       );
       setVersion(reply, data);
       return reply.status(status).send(data);

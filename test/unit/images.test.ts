@@ -20,7 +20,7 @@ async function prepare(
     format === 'webp' ? source.webp({ lossless, effort: 0 }) : source[format]()
   ).toBuffer();
   const mimeType = `image/${format}` as const;
-  return prepareImage({ brandId: '', mimeType, dataBase64: '' }, input);
+  return prepareImage(input, { mimeType });
 }
 
 it('acepta una foto de móvil de 24 megapíxeles', async () => {
@@ -48,8 +48,7 @@ it.each([
   },
 );
 
-const jpeg = (input: Buffer) =>
-  prepareImage({ brandId: '', mimeType: 'image/jpeg', dataBase64: '' }, input);
+const jpeg = (input: Buffer) => prepareImage(input, { mimeType: 'image/jpeg' });
 
 it('reduce sin recortar lo que supera 5 MiB y prepara una copia para Bluesky', async () => {
   const image = await jpeg(await noisyPhoto(3300, 2475));
@@ -81,10 +80,7 @@ it('conserva la transparencia al reducir un PNG', async () => {
   })
     .png()
     .toBuffer();
-  const image = await prepareImage(
-    { brandId: '', mimeType: 'image/png', dataBase64: '' },
-    input,
-  );
+  const image = await prepareImage(input, { mimeType: 'image/png' });
   expect(image.original).toBeUndefined();
   expect(image.reduced!.bytes).toBeLessThanOrEqual(2000000);
   await expect(sharp(image.reduced!.payload).metadata()).resolves.toMatchObject(
@@ -164,10 +160,7 @@ it('acepta la imagen sin copia si no consigue reducirla para una red', async () 
   })
     .png()
     .toBuffer();
-  const image = await prepareImage(
-    { brandId: '', mimeType: 'image/png', dataBase64: '' },
-    input,
-  );
+  const image = await prepareImage(input, { mimeType: 'image/png' });
   expect(image).toMatchObject({ width: 1, height, reduced: undefined });
   expect(image.bytes).toBeGreaterThan(2_000_000);
 });

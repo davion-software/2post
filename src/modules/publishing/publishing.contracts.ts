@@ -326,6 +326,19 @@ export const endpoints = {
     description:
       'Prepara una imagen privada de la marca. MCP admite hasta 2 MiB en base64. Admite JPEG de hasta 25 megapíxeles, PNG de 16 y WebP de 12,5, u 8 sin pérdida. Si pesa demasiado para 2post o para una red, se reducen sus dimensiones sin recortar. validate_post lo indica en warnings. Repite idempotencyKey para recuperar la misma carga. Usa mediaId para adjuntarla.',
   },
+  import_image: {
+    method: 'POST',
+    path: 'media',
+    scope: 'posts:write',
+    status: 201,
+    schema: z.strictObject({
+      brandId: id,
+      sourceUrl: z.string().min(1).max(2048),
+      altText,
+    }),
+    description:
+      'Descarga una imagen de una URL HTTPS pública y la prepara como upload_image. Admite JPEG, PNG y WebP de hasta 5 MiB. La URL debe abrir la imagen sin iniciar sesión, no la página que la muestra. Se descarga una sola vez. Repite idempotencyKey para recuperar la misma imagen. Usa mediaId para adjuntarla.',
+  },
   get_media: {
     method: 'GET',
     path: 'media/:mediaId',
@@ -938,6 +951,7 @@ export const results: Record<Operation, z.ZodObject> = {
     nextCursor,
   }),
   upload_image: imageSchema,
+  import_image: imageSchema,
   get_media: imageSchema,
   list_networks: z.strictObject({
     data: z.array(

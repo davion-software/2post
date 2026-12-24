@@ -1,10 +1,16 @@
+import { createHash } from 'node:crypto';
 import { transferRequest } from './transfer.js';
 import { feed } from './events.js';
 import { webhookTransport } from '../../webhook-transport.js';
 import { webhooks } from './webhooks.js';
 import { getImage, finishImage, reserveImage } from './images.js';
 import { ImageSlots } from '../../image-slots.js';
-import { decodeImage, prepareImage } from '../../prepare-image.js';
+import {
+  decodeImage,
+  prepareImage,
+  type PreparedImage,
+} from '../../prepare-image.js';
+import { imageSource } from '../../image-source.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -187,6 +193,8 @@ export class PostgresPublishing extends Publishing {
   // Cada carga retiene varias copias del archivo. La cola es corta porque Fastify corta a los 30 s
   // una petición cuyo cuerpo sigue sin leer.
   private readonly uploads = new ImageSlots(3, 8);
+  // Cupo aparte: un origen lento no debe retener las cargas directas.
+  private readonly imports = new ImageSlots(2, 4);
   constructor(
     private readonly database: DatabaseService,
     private readonly secret: string,
@@ -221,45 +229,72 @@ export class PostgresPublishing extends Publishing {
   ) {
     const c = checkCommand(cmd);
     if (c.op !== 'upload_image') missing();
-    const brandId = c.body.brandId;
+    const { brandId, mimeType, altText } = c.body;
     const { input, sha256 } = decodeImage(c.body, ctx.channel === 'mcp');
-    const intent = {
-      ...c,
-      body: {
-        brandId,
-        mimeType: c.body.mimeType,
-        altText: c.body.altText,
-        sha256,
+    const intent = { ...c, body: { brandId, mimeType, altText, sha256 } };
+    return this.saveImage(ctx, initial, c, intent, () =>
+      prepareImage(input, c.body),
+    );
+  }
+  private async importImage(
+    ctx: RequestContext,
+    cmd: PublishingRequest,
+    initial: Authority,
+  ) {
+    const c = checkCommand(cmd);
+    if (c.op !== 'import_image') missing();
+    const { brandId, altText, sourceUrl } = c.body;
+    if (!URL.canParse(sourceUrl)) fail('media_url_not_allowed');
+    const url = new URL(sourceUrl);
+    url.hash = '';
+    const sourceSha256 = createHash('sha256').update(url.href).digest('hex');
+    const intent = { ...c, body: { brandId, altText, sourceSha256 } };
+    return this.saveImage(
+      ctx,
+      initial,
+      c,
+      intent,
+      async () => {
+        const input = await imageSource.download(url.href);
+        return this.uploads.run(() => prepareImage(input, { altText }));
       },
-    };
+      { sourceHost: url.hostname, sourceSha256 },
+    );
+  }
+  // Comprueba el permiso y el recibo antes de preparar la imagen, y otra vez al guardarla.
+  private async saveImage(
+    ctx: RequestContext,
+    initial: Authority,
+    c: PublishingCommand<'upload_image' | 'import_image'>,
+    intent: PublishingRequest,
+    prepare: () => Promise<PreparedImage>,
+    source?: { sourceHost: string; sourceSha256: string },
+  ) {
+    const endpoint = endpoints[c.op];
+    const { status } = endpoint;
     const withAccess = <T>(fn: (s: Session, b: Scope) => Promise<T>) =>
       this.database.db.transaction(async (tx) => {
-        const view = await authorizeRequest(
-          tx,
-          initial,
-          c,
-          endpoints.upload_image,
-          () => this.access(tx, ctx),
+        const view = await authorizeRequest(tx, initial, c, endpoint, () =>
+          this.access(tx, ctx),
         );
         const s = await this.openSession(tx, view, ctx);
-        const b = scopeFor(s, brandId);
+        const b = scopeFor(s, c.body.brandId);
         need(s, b, 'posts:write');
         return fn(s, b);
       });
     const replay = await withAccess(
       async (s, b) => (await lookupReceipt(s, b, intent))?.response,
     );
-    const status = endpoints.upload_image.status;
-    if (replay) return { status, data: results.upload_image.parse(replay) };
-    const prepared = await prepareImage(c.body, input);
+    if (replay) return { status, data: results[c.op].parse(replay) };
+    const prepared = await prepare();
     return withAccess(async (s, b) => {
       const data = await once(s, b, intent, status, async () => {
-        const row = await reserveImage(s, b, prepared);
+        const row = await reserveImage(s, b, prepared, source);
         return finishImage(s, b, row.id, prepared);
       });
       return {
         status,
-        data: results.upload_image.parse(JSON.parse(JSON.stringify(data))),
+        data: results[c.op].parse(JSON.parse(JSON.stringify(data))),
       };
     });
   }
@@ -277,6 +312,8 @@ export class PostgresPublishing extends Publishing {
       },
     );
     if (receiver) await webhookTransport.destination(receiver);
+    if (command.op === 'import_image')
+      return this.imports.run(() => this.importImage(ctx, command, initial));
     if (command.op === 'upload_image')
       return this.uploads.run(async () =>
         this.upload(

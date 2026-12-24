@@ -38,6 +38,8 @@ export const erased = {
   status: 'deleted',
   payload: null,
   altText: null,
+  sourceHost: null,
+  sourceSha256: null,
   reducedPayload: null,
   reducedBytes: null,
   reducedWidth: null,
@@ -106,6 +108,7 @@ export async function reserveImage(
   s: Session,
   b: Scope,
   prepared: PreparedImage,
+  source?: { sourceHost: string; sourceSha256: string },
 ) {
   const { payload: _bytes, reduced: _reduced, original, ...info } = prepared;
   await space(s.tx, b, info.bytes);
@@ -114,6 +117,7 @@ export async function reserveImage(
     .values({
       ...b,
       ...info,
+      ...source,
       originalWidth: original?.width,
       originalHeight: original?.height,
       status: 'reserved',
@@ -194,6 +198,8 @@ async function describe(tx: Tx, row: Asset, now: Date) {
     createdAt: _created,
     updatedAt: _updated,
     altText,
+    sourceHost: _host,
+    sourceSha256: _source,
     originalWidth,
     originalHeight,
     reducedBytes: _bytes,

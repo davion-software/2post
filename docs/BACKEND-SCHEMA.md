@@ -14,6 +14,8 @@ La [migración 0013](../db/migrations/0013_credential_image_permission.sql) aña
 
 La migración [0006](../db/migrations/0006_bluesky_pilot.sql) incorpora `connect_sessions`, `social_credentials` y `publication_usage`. El identificador externo es único por espacio, entorno y red. Cada cuenta tiene a lo sumo una credencial local cifrada. Un índice parcial limita la publicación a una unidad reservada o consumida. El [ADR 0014](adr/0014-bluesky-local.md) explica la renovación y la separación de entornos.
 
+La [migración 0019](../db/migrations/0019_image_source.sql) añade a `media_assets` el dominio y la huella SHA-256 de la URL de una imagen importada. Son nulos en las cargas directas y no modifica filas.
+
 La [migración 0017](../db/migrations/0017_linkedin_accounts.sql) amplía a LinkedIn las restricciones que limitaban a Bluesky las cuentas y conexiones de `live`. No modifica filas.
 
 La [migración 0018](../db/migrations/0018_x_charges.sql) habilita cuentas `live` de X. Añade `provider_budgets`, una fila por red con el saldo, el gasto y la reserva de 2post, y `publication_x_charges`, un cargo por generación con sus partes de bono y saldo comprado. `subscription_allocations` incorpora lo gastado y reservado de cada saldo y la cuota de X del ciclo. Los apartados 8.6 a 8.9 conservan el diseño objetivo. El [ADR 0024](adr/0024-prepago-y-presupuesto-de-x.md) describe el tratamiento implementado.

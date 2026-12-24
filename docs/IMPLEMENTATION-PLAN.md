@@ -177,7 +177,7 @@ Criterio de salida: una red verificada para texto, reconexión y errores, con ev
 
 ## 8. P5: incorporar imágenes y cerrar capacidades de la red
 
-**Estado del piloto.** El 16 de diciembre de 2026 se comprobó la reconexión con permiso para subir imágenes y una publicación pública con foto y texto alternativo en Bluesky. La [guía de P5](references/P5.md) recoge las pruebas de retención, aprobación y consumo. La importación por URL y la biblioteca con copias y variantes siguen en el alcance del MVP completo.
+**Estado del piloto.** El 16 de diciembre de 2026 se comprobó la reconexión con permiso para subir imágenes y una publicación pública con foto y texto alternativo en Bluesky. La [guía de P5](references/P5.md) recoge las pruebas de retención, aprobación y consumo. La importación por URL se añadió el 24 de diciembre de 2026. La biblioteca con copias y variantes sigue en el alcance del MVP completo.
 
 Requisitos: MED de imágenes, COM-06, RET-01, PST-05/06, NET-02 y E2E-03/10. Depende de P2 y P4 para verificación live.
 
@@ -217,7 +217,7 @@ Requisitos: MCP, PR-01, E2E-07/08/11/12/32/33. Integra las entregas REST y MCP d
 
 Trabajo: verificar el catálogo del PRD §10.2 sobre los mismos casos de uso, con JSON Schemas, resultado estructurado y resumen, idempotencyKey y permisos revalidados por tool. publish crea un Post; publish_post opera uno existente. No ofrecer resolve ni retry desde unknown.
 
-Verificar en el cliente de referencia upload_image, disponible desde P5 con base64 hasta 2 MiB decodificados. Para el MVP completo, añadir import_image con sourceUrl por el egress protegido y la misma preparación. Documentar la alternativa REST para archivos mayores. No aceptar secretos sociales en tools. Verificar `prepare_image_variant` y la revisión de MED-09 con ambos canales (E2E-26).
+Verificar en el cliente de referencia upload_image, disponible desde P5 con base64 hasta 2 MiB decodificados. `import_image` descarga sourceUrl por el egress protegido y usa la misma preparación. Documentar la alternativa REST para archivos mayores. No aceptar secretos sociales en tools. Verificar `prepare_image_variant` y la revisión de MED-09 con ambos canales (E2E-26).
 
 Prueba en cliente de referencia: bootstrap externo, whoami, listar espacios, marcas y cuentas, revisar solicitudes, conexión humana, crear, validar, publicar, programar, reprogramar, cancelar y consultar. Repetir la intención REST por MCP con la misma key idempotente para demostrar que no hay dos operaciones distintas. Scope reducido oculta o rechaza tool y cuenta ajenas.
 

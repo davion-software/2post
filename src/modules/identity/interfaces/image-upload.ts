@@ -3,9 +3,11 @@ import { pipeline } from 'node:stream/promises';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
+  endpoints,
   fail,
   PublishingError,
   type ImageUpload,
+  type PublishingInput,
 } from '../../publishing/publishing.contracts.js';
 import { requestHeaders } from './publishing.js';
 
@@ -83,8 +85,23 @@ async function binary(req: FastifyRequest, mimeType: string) {
   for await (const chunk of bounded(req, limit)) chunks.push(chunk);
   return { mimeType, bytes: Buffer.concat(chunks) };
 }
-export async function imageUpload(req: FastifyRequest): Promise<ImageUpload> {
-  const { brandId } = z.strictObject({ brandId: z.uuid() }).parse(req.query);
+const brandOf = (req: FastifyRequest) =>
+  z.strictObject({ brandId: z.uuid() }).parse(req.query).brandId;
+const importBody = endpoints.import_image.schema.omit({ brandId: true });
+// Un JSON indica de dónde descargar la imagen. Cualquier otro cuerpo son sus bytes.
+export function imageCommand(req: FastifyRequest): PublishingInput {
+  const type = req.headers['content-type'] ?? '';
+  if (!/^application\/json\s*(?:;|$)/i.test(type))
+    return { op: 'upload_image', read: () => imageUpload(req) };
+  return {
+    op: 'import_image',
+    params: {},
+    body: { ...importBody.parse(req.body), brandId: brandOf(req) },
+    idempotencyKey: requestHeaders(req, 'import_image').idempotencyKey,
+  };
+}
+async function imageUpload(req: FastifyRequest): Promise<ImageUpload> {
+  const brandId = brandOf(req);
   const { idempotencyKey } = requestHeaders(req, 'upload_image');
   const type = req.headers['content-type'] ?? '';
   const mime = type.split(';')[0]!.trim().toLowerCase();

@@ -6,7 +6,7 @@ La API NestJS/Fastify y el worker se ejecutan por separado. [P1](docs/references
 
 En el [piloto comercial](docs/references/P1.md#consultar-la-capacidad), REST y MCP muestran la asignación de cada espacio autorizado. El desglose de la suscripción requiere `billing:read` en todos sus espacios. Al reducir capacidad se conservan las cuentas y los archivos. Los pagos se registran manualmente.
 
-Si se pierde la respuesta de una [carga de imagen](docs/references/P5.md), repite la misma clave de idempotencia en REST o MCP para recuperar el archivo sin duplicar la ocupación. La [transferencia de una marca](docs/references/P6.md#operación-del-piloto) se detiene si el destino ya conserva la misma identidad social, incluso desconectada.
+Si se pierde la respuesta de una [carga de imagen](docs/references/P5.md), repite la misma clave de idempotencia en REST o MCP para recuperar el archivo sin duplicar la ocupación. También puedes [importarla desde una URL pública](docs/references/P5.md#importar-una-imagen-desde-una-url). La [transferencia de una marca](docs/references/P6.md#operación-del-piloto) se detiene si el destino ya conserva la misma identidad social, incluso desconectada.
 
 El worker agrupa los trabajos de pg-boss por cuenta y comprueba cada revisión antes de enviarla. Las [pruebas de carga](docs/references/P8.md) miden por separado una ráfaga en una cuenta y otra en 500 cuentas.
 
