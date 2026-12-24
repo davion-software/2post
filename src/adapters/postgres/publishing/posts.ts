@@ -30,6 +30,7 @@ import {
   type Scope,
 } from './session.js';
 import { checkVersion } from './accounts.js';
+import { lastError } from '../../../modules/publishing/errors.contracts.js';
 
 export type Post = typeof posts.$inferSelect;
 type Publication = typeof publications.$inferSelect;
@@ -39,6 +40,9 @@ export function publishedView(row: Publication) {
     ...row,
     attempts: [],
     submissionGeneration: row.generation,
+    lastError: lastError(row),
+    // Un envío publicado es definitivo: su último cambio es la confirmación.
+    publishedAt: row.status === 'published' ? row.updatedAt : null,
     recommendedAction:
       row.status === 'unknown' ? 'verify_account_before_retry' : null,
   };

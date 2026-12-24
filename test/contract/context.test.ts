@@ -205,3 +205,48 @@ it.each(['GET', 'DELETE'] as const)(
     expect(result.headers.allow).toBe('POST');
   },
 );
+
+it.each([
+  [
+    'POST',
+    '/v1/publish',
+    '{"brandId":',
+    'application/json',
+    400,
+    'invalid_json',
+    'invalid_request',
+  ],
+  [
+    'POST',
+    '/v1/publish',
+    'a=1',
+    'text/csv',
+    415,
+    'unsupported_media_type',
+    'invalid_request',
+  ],
+  [
+    'GET',
+    '/v1/unknown',
+    undefined,
+    undefined,
+    404,
+    'route_not_found',
+    'not_found',
+  ],
+] as const)(
+  'uses the public error envelope before the controller runs: %s %s',
+  async (method, url, payload, type, status, code, kind) => {
+    const response = await app.inject({
+      method,
+      url,
+      payload,
+      headers: { ...headers, ...(type ? { 'content-type': type } : {}) },
+    });
+    expect(response.statusCode).toBe(status);
+    const { error } = response.json();
+    expect(error).toMatchObject({ code, type: kind, retryable: false });
+    expect(error.message).not.toBe(code);
+    expect(error.requestId).toBe(response.headers['x-request-id']);
+  },
+);

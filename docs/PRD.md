@@ -608,7 +608,7 @@ Idempotency-Key: 6f1c0e7e-1b5a-4f0e-9a51-2d1f3b0e8c11
 ```json
 {
   "error": {
-    "type": "invalid_request | authentication | permission | not_found | conflict | rate_limited | provider | internal",
+    "type": "invalid_request | authentication | permission | not_found | conflict | rate_limited | internal",
     "code": "account_selection_required",
     "message": "Texto legible y accionable",
     "retryable": false,

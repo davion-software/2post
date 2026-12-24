@@ -190,13 +190,15 @@ Los errores usan HTTP y un envelope estable:
   "error": {
     "type": "invalid_request",
     "code": "account_selection_required",
-    "message": "Hay varias cuentas de X. Indica el accountId.",
+    "message": "No hay una cuenta predeterminada disponible para esa red. Indica accountId.",
     "requestId": "req_01",
     "retryable": false,
     "details": { "network": "x" }
   }
 }
 ```
+
+El [catálogo de textos](../src/modules/publishing/errors.contracts.ts) asocia un mensaje accionable a cada `code`. `type` se deriva del estado HTTP. Cuando el cuerpo o los filtros no cumplen el esquema, `details.fields` nombra hasta diez campos con `field`, `reason` y, si procede, los valores admitidos en `allowed`. Nunca repite el valor recibido. Un JSON roto y una ruta inexistente usan el mismo envelope. `Publication` expone `publishedAt` y `lastError` con `code`, `message`, `attribution`, `retryable` y `occurredAt`. Los intentos conservan `errorCode`.
 
 400 corresponde a JSON inválido; 401 a credencial ausente, revocada o inválida; 403 a scope insuficiente; 404 también oculta recursos de otro workspace; 409 a conflicto de versión editorial, petición idempotente en curso o estado, 412 a precondición falsa y 428 a precondición obligatoria ausente, 422 a contenido o fecha inválidos; 429 a límite con `Retry-After`; 503 a indisponibilidad interna antes de aceptar. Un error posterior a aceptación se consulta en Publication y no convierte retroactivamente el 202 en un fallo HTTP.
 

@@ -3,11 +3,13 @@ import {
   aggregate,
   retryDelay,
   inspect,
-  states,
   SimulatedGateway,
 } from '../../src/modules/publishing/domain/gateway.js';
 import { preview } from '../../src/modules/publishing/domain/plan.js';
-import type { Plan } from '../../src/modules/publishing/publishing.contracts.js';
+import {
+  states,
+  type Plan,
+} from '../../src/modules/publishing/publishing.contracts.js';
 
 it('computes all 512 combinations including uncertainty behind active jobs', () => {
   for (let mask = 0; mask < 2 ** states.length; mask++) {

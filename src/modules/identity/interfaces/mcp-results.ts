@@ -6,15 +6,34 @@ import {
 import { AccessError, type DirectoryView } from '../application/access.js';
 import { z } from 'zod';
 import { contextErrorSchema } from './context.schemas.js';
+import {
+  errorMessage,
+  invalidFields,
+} from '../../publishing/errors.contracts.js';
 
 export function toolOutput(success: z.ZodType) {
   return z.union([success, contextErrorSchema]).meta({ type: 'object' });
 }
+const types: Record<number, string> = {
+  401: 'authentication',
+  403: 'permission',
+  404: 'not_found',
+  409: 'conflict',
+  412: 'conflict',
+  429: 'rate_limited',
+  503: 'internal',
+};
+export function publicError(cause: unknown) {
+  if (cause instanceof AccessError || cause instanceof PublishingError)
+    return cause;
+  return cause instanceof z.ZodError
+    ? new AccessError(422, 'invalid_request', undefined, {
+        fields: invalidFields(cause.issues),
+      })
+    : new AccessError(503, 'service_unavailable');
+}
 export function failure(cause: unknown, requestId: string) {
-  const error =
-    cause instanceof AccessError || cause instanceof PublishingError
-      ? cause
-      : new AccessError(503, 'service_unavailable');
+  const error = publicError(cause);
   const { code, scope, status, details } = error;
   return contextErrorSchema.parse({
     error: {
@@ -22,17 +41,12 @@ export function failure(cause: unknown, requestId: string) {
       scope,
       details,
       requestId,
-      message: code,
+      message: errorMessage(code),
       retryable:
         status === 503 ||
         status === 429 ||
         code === 'idempotency_request_in_progress',
-      type:
-        status === 401
-          ? 'authentication_error'
-          : status === 503
-            ? 'internal_error'
-            : 'invalid_request',
+      type: types[status] ?? 'invalid_request',
     },
   });
 }
@@ -47,7 +61,7 @@ export function mcpFailure(
   requestId: string,
 ) {
   const structuredContent = failure(cause, requestId);
-  const { code } = structuredContent.error;
+  const { code, message } = structuredContent.error;
   const hint =
     code === 'account_selection_required'
       ? ' Pregunta qué cuenta usar entre las candidatas.'
@@ -58,7 +72,7 @@ export function mcpFailure(
     content: [
       {
         type: 'text' as const,
-        text: environment(v) + ' · ' + code + '.' + hint,
+        text: environment(v) + ' · ' + code + '. ' + message + hint,
       },
     ],
   };

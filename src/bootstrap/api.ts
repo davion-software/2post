@@ -2,6 +2,9 @@ import 'reflect-metadata';
 import { BlueskyClient } from '../adapters/social-sdk/bluesky.js';
 import { randomUUID } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
+import { AccessError } from '../modules/identity/application/access.js';
+import { ApiErrors } from '../modules/identity/interfaces/api-errors.js';
+import { failure } from '../modules/identity/interfaces/mcp-results.js';
 import {
   FastifyAdapter,
   type NestFastifyApplication,
@@ -62,13 +65,7 @@ export async function createApiApplication(
       return reply
         .header('cache-control', 'no-store')
         .status(403)
-        .send({
-          error: {
-            code: 'invalid_origin',
-            message: 'invalid_origin',
-            requestId: request.id,
-          },
-        });
+        .send(failure(new AccessError(403, 'invalid_origin'), request.id));
     }
     request.publicOrigin = publicOrigin;
   });
@@ -94,6 +91,7 @@ export async function createApiApplication(
     adapter,
     { logger, abortOnError: false },
   );
+  app.useGlobalFilters(new ApiErrors(adapter));
   if (config.values.BLUESKY_ENABLED) {
     const metadata = app.get(BlueskyClient).metadata;
     if (!metadata) throw new Error('Missing Bluesky metadata');

@@ -103,7 +103,15 @@ export const accountFilters = z.strictObject({
 });
 export const contextErrorSchema = z.strictObject({
   error: z.strictObject({
-    type: z.enum(['authentication_error', 'invalid_request', 'internal_error']),
+    type: z.enum([
+      'invalid_request',
+      'authentication',
+      'permission',
+      'not_found',
+      'conflict',
+      'rate_limited',
+      'internal',
+    ]),
     code: z.string(),
     requestId: z.string(),
     message: z.string(),

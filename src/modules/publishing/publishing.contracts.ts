@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidFields } from './errors.contracts.js';
 const id = z.uuid();
 export const networks = ['x', 'bluesky', 'linkedin'] as const;
 export const levels = ['draft_only', 'approval_required', 'direct'] as const;
@@ -10,6 +11,17 @@ export const behaviors = [
   'timeout_unknown',
   'processing',
   'reconnect_required',
+] as const;
+export const states = [
+  'queued',
+  'scheduled',
+  'publishing',
+  'retry_scheduled',
+  'unknown',
+  'published',
+  'failed',
+  'cancelled',
+  'missed',
 ] as const;
 const level = z.enum(levels);
 const network = z.enum(networks);
@@ -78,14 +90,40 @@ const send = plan.extend({
 const reviewPlan = send.partial({ postVersion: true });
 const list = z.strictObject({
   brandId: id.optional(),
-  status: z.string().optional(),
   limit: z.number().int().min(1).max(100).optional(),
   cursor: z.string().max(512).optional(),
   from: z.iso.datetime({ offset: true }).optional(),
   to: z.iso.datetime({ offset: true }).optional(),
 });
-const posts = list.extend({ network: network.optional() });
-const publications = posts.extend({
+const filtered = list.extend({ network: network.optional() });
+const posts = filtered.extend({
+  status: z
+    .enum([
+      'draft',
+      'publishing',
+      'scheduled',
+      'unknown',
+      'published',
+      'partially_published',
+      'cancelled',
+      'failed',
+    ])
+    .optional(),
+});
+const approvals = list.extend({
+  status: z
+    .enum([
+      'pending',
+      'approved',
+      'rejected',
+      'withdrawn',
+      'expired',
+      'invalidated',
+    ])
+    .optional(),
+});
+const publications = filtered.extend({
+  status: z.enum(states).optional(),
   postId: id.optional(),
   accountId: id.optional(),
 });
@@ -103,7 +141,9 @@ const empty = z.strictObject({});
 export type Draft = z.infer<typeof draftSchema>;
 export type Plan = z.infer<typeof reviewPlan>;
 export type Level = (typeof levels)[number];
-export type Filter = z.infer<typeof publications>;
+export type Filter = Omit<z.infer<typeof publications>, 'status'> & {
+  status?: string;
+};
 export type Policy = z.infer<typeof policySchema>;
 export type Payload = Record<string, unknown>;
 export type Endpoint = {
@@ -520,7 +560,7 @@ export const endpoints = {
     method: 'GET',
     path: 'approvals',
     scope: 'approvals:read',
-    schema: list,
+    schema: approvals,
     description: 'Lista las solicitudes de aprobación.',
   },
   get_approval: {
@@ -580,9 +620,11 @@ export function parseCommand(c: PublishingRequest): PublishingCommand {
   if (!parsed.success) {
     if (c.op === 'upload_image') fail('media_invalid');
     const path = parsed.error.issues[0]?.path;
-    if (path?.includes('scheduledAt')) fail('scheduled_at_invalid');
-    if (path?.includes('media')) fail('media_invalid');
-    fail('invalid_request');
+    const details = { fields: invalidFields(parsed.error.issues) };
+    if (path?.includes('scheduledAt'))
+      fail('scheduled_at_invalid', 422, details);
+    if (path?.includes('media')) fail('media_invalid', 422, details);
+    fail('invalid_request', 422, details);
   }
   return { ...c, body: parsed.data } as PublishingCommand;
 }
@@ -701,6 +743,17 @@ const publication = z.looseObject({
   executionPhase: z.string().nullable(),
   nextAttemptAt: z.iso.datetime().nullable(),
   scheduledAt: z.iso.datetime().nullable(),
+  // Ausentes en respuestas de idempotencia guardadas antes de estos campos.
+  publishedAt: z.iso.datetime().nullish(),
+  lastError: z
+    .strictObject({
+      code: z.string(),
+      message: z.string(),
+      attribution: z.string().nullable(),
+      retryable: z.boolean(),
+      occurredAt: z.iso.datetime(),
+    })
+    .nullish(),
 });
 const mutationResult = z.looseObject({
   status: z.string(),

@@ -4,6 +4,7 @@ import {
   mimeTypes,
   type StoredImage,
   networks,
+  states,
   type behaviors,
 } from '../publishing.contracts.js';
 const limits = {
@@ -196,7 +197,11 @@ export class SimulatedGateway implements Gateway {
           retryAfter: 60,
         };
       default:
-        return { kind: 'failed', code: result, safeToRetry: false };
+        return {
+          kind: 'failed',
+          code: result === 'failed' ? 'provider_rejected' : result,
+          safeToRetry: false,
+        };
     }
   }
   async poll(reference: string, signal: AbortSignal): Promise<Result> {
@@ -222,17 +227,6 @@ export class SimulatedGateway implements Gateway {
     }
   }
 }
-export const states = [
-  'queued',
-  'scheduled',
-  'publishing',
-  'retry_scheduled',
-  'unknown',
-  'published',
-  'failed',
-  'cancelled',
-  'missed',
-] as const;
 export function aggregate(input: string[]) {
   const counts: Record<string, number> = Object.fromEntries(
     states.map((s) => [s, 0]),

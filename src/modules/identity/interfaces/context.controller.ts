@@ -1,4 +1,4 @@
-import { failure } from './mcp-results.js';
+import { failure, publicError } from './mcp-results.js';
 import {
   Publishing,
   PublishingError,
@@ -22,12 +22,7 @@ import { contextSchema, accountFilters } from './context.schemas.js';
 import { command } from './commands.js';
 
 function reject(reply: FastifyReply, cause: unknown, logger: ContextLog) {
-  const error =
-    cause instanceof AccessError || cause instanceof PublishingError
-      ? cause
-      : cause instanceof z.ZodError
-        ? new AccessError(422, 'invalid_request')
-        : new AccessError(503, 'service_unavailable');
+  const error = publicError(cause);
   const { status } = error;
   if (status === 503) logger.failure(reply.request.id, cause);
   const retryAfter = error.details?.retryAfter;
@@ -121,7 +116,7 @@ export class ContextController {
         {
           execute: (context, cmd) =>
             this.publishing.execute(context, cmd).catch((error: unknown) => {
-              if (failure(error, request.id).error.type === 'internal_error')
+              if (failure(error, request.id).error.type === 'internal')
                 this.logger.failure(request.id, error);
               throw error;
             }),
