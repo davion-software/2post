@@ -430,6 +430,7 @@ export const endpoints = {
     schema: z.strictObject({
       brandId: id,
       network,
+      accountType: z.enum(['personal', 'organization']).optional(),
       reconnectAccountId: id.optional(),
     }),
     status: 201,
@@ -736,6 +737,7 @@ export class PublishingError extends Error {
   }
 }
 export const maxImageBytes = 5 * 1024 * 1024;
+export const idempotencyKeyFormat = /^[!-~]{16,128}$/;
 export function fail(code: string, status = 422, details?: Payload): never {
   throw new PublishingError(status, code, details);
 }
@@ -805,6 +807,13 @@ export const storedIntent = z.strictObject({
     .strictObject({ id, version, body: z.record(z.string(), z.unknown()) })
     .optional(),
 });
+const executionError = z.strictObject({
+  code: z.string(),
+  message: z.string(),
+  attribution: z.string().nullable(),
+  retryable: z.boolean(),
+  occurredAt: z.iso.datetime(),
+});
 const publication = z.looseObject({
   id,
   accountId: id,
@@ -821,6 +830,7 @@ const publication = z.looseObject({
       claimedAt: z.iso.datetime(),
       dispatchStartedAt: z.iso.datetime().nullable(),
       outcome: z.string().nullable(),
+      error: executionError.nullish(),
     }),
   ),
   submissionGeneration: version,
@@ -833,15 +843,9 @@ const publication = z.looseObject({
   scheduledAt: z.iso.datetime().nullable(),
   // Ausentes en respuestas de idempotencia guardadas antes de estos campos.
   publishedAt: z.iso.datetime().nullish(),
-  lastError: z
-    .strictObject({
-      code: z.string(),
-      message: z.string(),
-      attribution: z.string().nullable(),
-      retryable: z.boolean(),
-      occurredAt: z.iso.datetime(),
-    })
-    .nullish(),
+  lastError: executionError.nullish(),
+  // Solo si el resultado es incierto. Indica si 2post puede buscar la publicación en la red.
+  reconciliation: z.strictObject({ status: z.string() }).nullish(),
 });
 const mutationResult = z.looseObject({
   status: z.string(),

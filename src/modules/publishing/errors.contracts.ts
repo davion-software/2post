@@ -44,7 +44,6 @@ export const errorMessages: Record<string, string> = {
     'El recurso ha cambiado. Léelo de nuevo y repite la edición con su versión actual.',
   post_version_conflict:
     'La versión del borrador no es la actual. Recupéralo y revisa el cambio antes de enviar.',
-  version_mismatch: 'La versión indicada no coincide con la actual.',
   // Contenido y destinos
   content_required: 'El destino necesita texto o una imagen.',
   content_invalid_for_network:
@@ -56,6 +55,8 @@ export const errorMessages: Record<string, string> = {
   account_unavailable: 'La cuenta no está disponible para esta marca.',
   account_mismatch: 'La cuenta autorizada no es la que se quería reconectar.',
   account_limit: 'El espacio no tiene plazas de cuenta disponibles.',
+  account_type_unavailable:
+    'Este tipo de cuenta todavía no se puede conectar. Usa personal.',
   network_unavailable: 'La red no está disponible en este entorno.',
   scheduled_at_invalid:
     'La hora no es válida. Usa RFC 3339 con offset, por ejemplo 2027-01-15T09:00:00-05:00.',
@@ -188,11 +189,12 @@ const temporary = new Set([
   'refresh_in_progress',
   'refresh_postponed',
 ]);
-export function lastError(row: {
-  status: string;
+export function executionError(row: {
+  // Estado de la publicación o resultado del intento.
+  status: string | null;
   errorCode: string | null;
-  errorAttribution: string | null;
-  updatedAt: Date;
+  attribution: string | null;
+  occurredAt: Date;
 }) {
   const code =
     row.errorCode ?? (row.status === 'unknown' ? 'outcome_unknown' : null);
@@ -200,9 +202,9 @@ export function lastError(row: {
   return {
     code,
     message: errorMessage(code),
-    attribution: row.errorAttribution,
+    attribution: row.attribution,
     retryable: temporary.has(code),
-    occurredAt: row.updatedAt,
+    occurredAt: row.occurredAt,
   };
 }
 

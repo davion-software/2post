@@ -10,7 +10,10 @@ import {
   attempts,
   executionEvents,
 } from '../../../modules/publishing/publishing.schema.js';
-import { aggregate } from '../../../modules/publishing/domain/gateway.js';
+import {
+  aggregate,
+  reconciliation,
+} from '../../../modules/publishing/domain/gateway.js';
 import {
   draftSchema,
   fail,
@@ -30,7 +33,8 @@ import {
   type Scope,
 } from './session.js';
 import { checkVersion } from './accounts.js';
-import { lastError } from '../../../modules/publishing/errors.contracts.js';
+import { attribution } from './delivery.js';
+import { executionError } from '../../../modules/publishing/errors.contracts.js';
 
 export type Post = typeof posts.$inferSelect;
 type Publication = typeof publications.$inferSelect;
@@ -40,7 +44,13 @@ export function publishedView(row: Publication) {
     ...row,
     attempts: [],
     submissionGeneration: row.generation,
-    lastError: lastError(row),
+    lastError: executionError({
+      ...row,
+      attribution: row.errorAttribution,
+      occurredAt: row.updatedAt,
+    }),
+    reconciliation:
+      row.status === 'unknown' ? { status: reconciliation } : null,
     // Un envío publicado es definitivo: su último cambio es la confirmación.
     publishedAt: row.status === 'published' ? row.updatedAt : null,
     recommendedAction:
@@ -87,7 +97,16 @@ export async function deliveries(
       .orderBy(executionEvents.createdAt);
     return {
       ...p,
-      attempts: list.map(({ token: _token, ...a }) => a),
+      attempts: list.map(({ token: _token, ...a }) => ({
+        ...a,
+        error: executionError({
+          status: a.outcome,
+          errorCode: a.errorCode,
+          attribution:
+            a.outcome === 'unknown' ? null : attribution(a.errorCode),
+          occurredAt: a.finishedAt ?? a.updatedAt,
+        }),
+      })),
       events,
       resolution:
         events.findLast(

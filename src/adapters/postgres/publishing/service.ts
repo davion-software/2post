@@ -45,6 +45,7 @@ import {
   endpoints,
   results,
   submissionResult,
+  idempotencyKeyFormat,
   fail,
   type Endpoint,
   type PublishingCommand,
@@ -467,7 +468,7 @@ function validateHeaders(c: PublishingRequest, endpoint: Endpoint) {
     fail('idempotency_key_required', 400);
   if (
     c.idempotencyKey !== undefined &&
-    !/^[!-~]{16,128}$/.test(c.idempotencyKey)
+    !idempotencyKeyFormat.test(c.idempotencyKey)
   )
     fail('idempotency_key_invalid');
   if (

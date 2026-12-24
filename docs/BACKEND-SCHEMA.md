@@ -248,6 +248,8 @@ Campos: `id`, `workspace_id`, `environment`, `brand_id`, `publication_id uuid`, 
 
 ### 7.1 `idempotency_records`
 
+Desde la [migración 0022](../db/migrations/0022_admin_receipts.sql), `brand_id` es nulo en las altas de marcas, agentes y permisos.
+
 Campos: `id`, `workspace_id`, `environment`, `operation text`, `key_digest bytea`, `request_fingerprint bytea`, `principal_reference text`, `status text`, `http_status smallint?`, `resource_id uuid?`, `response_json jsonb?`, `expires_at timestamptz`, `created_at`, `updated_at`.
 
 `UNIQUE(workspace_id,environment,key_digest)`. La operación forma parte del fingerprint comparado, por lo que la misma key en otro endpoint devuelve idempotency_key_reused. Estados `in_progress|completed`. El registro se crea y completa con la transacción de negocio. No hay una fila `in_progress` comprometida de forma independiente que pueda bloquear para siempre una operación sin recurso. Competidores esperan el lock un plazo acotado y obtienen replay o idempotency_request_in_progress.

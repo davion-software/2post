@@ -629,8 +629,8 @@ Catálogo inicial de códigos (el TRD lo completa):
 
 | Ámbito | Códigos |
 |---|---|
-| Auth y permisos | `unauthenticated`, `api_key_revoked`, `api_key_expired`, `insufficient_scope`, `account_not_allowed_for_key`, `last_admin_key`, `draft_only` |
-| Validación | `validation_failed`, `content_invalid_for_network`, `media_invalid`, `media_not_ready`, `media_sources_required`, `media_too_large`, `media_not_found`, `media_same_brand`, `media_variant_unchanged`, `media_variant_source`, `media_background_required`, `media_url_not_allowed`, `media_fetch_failed`, `scheduled_at_invalid`, `time_zone_invalid`, `time_zone_offset_mismatch`, `scheduled_at_too_soon`, `duplicate_target` |
+| Auth y permisos | `invalid_api_key` (también si está revocada), `api_key_expired`, `insufficient_scope`, `account_not_allowed_for_key`, `last_admin_key`, `draft_only` |
+| Validación | `invalid_request`, `content_invalid_for_network`, `media_invalid`, `media_not_ready`, `media_sources_required`, `media_too_large`, `media_not_found`, `media_same_brand`, `media_variant_unchanged`, `media_variant_source`, `media_background_required`, `media_url_not_allowed`, `media_fetch_failed`, `scheduled_at_invalid`, `time_zone_invalid`, `time_zone_offset_mismatch`, `scheduled_at_too_soon`, `duplicate_target` |
 | Selección | `workspace_required`, `brand_required`, `brand_mismatch`, `invalid_cursor`, `account_unavailable`, `account_selection_required`, `account_not_found`, `account_not_active`, `network_unavailable`, `account_mismatch`, `account_type_unavailable`, `network_quota_exceeded` |
 | Conflictos | `precondition_required`, `precondition_failed`, `post_version_conflict`, `publication_already_active`, `already_published_to_account`, `publication_in_progress`, `publication_not_cancellable`, `publication_not_editable`, `publication_not_retryable`, `duplicate_risk_not_acknowledged`, `post_has_publications` |
 | Idempotencia | `idempotency_key_required`, `idempotency_key_reused`, `idempotency_request_in_progress` |

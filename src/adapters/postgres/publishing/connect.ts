@@ -78,6 +78,8 @@ export async function connectLink(
     )
   )
     missing();
+  if (c.body.accountType === 'organization')
+    fail('account_type_unavailable', 409);
   const live = b.environment === 'live';
   if (live && !client) fail('network_unavailable', 409);
   if (live && network === 'x') await requireXPlan(s.tx, b.workspaceId, s.now);

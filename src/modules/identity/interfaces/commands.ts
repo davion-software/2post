@@ -5,6 +5,7 @@ import {
   invalid,
   type Command,
 } from '../application/access.js';
+import type { PageInput } from '../application/pagination.js';
 import { grantSchema, issueSchema, named } from './context.schemas.js';
 
 export function command(
@@ -13,15 +14,16 @@ export function command(
   id: string | undefined,
   body: unknown,
   match?: string,
+  page: PageInput = {},
 ): Command {
   if (id && !z.uuid().safeParse(id).success) missing();
   switch (method + ' ' + resource + (id ? '/:id' : '')) {
     case 'GET agents':
-      return { op: 'listAgents' };
+      return { op: 'listAgents', page };
     case 'GET api-keys':
-      return { op: 'listKeys' };
+      return { op: 'listKeys', page };
     case 'GET grants':
-      return { op: 'listGrants' };
+      return { op: 'listGrants', page };
     case 'POST brands':
       return { op: 'createBrand', ...named.parse(body) };
     case 'POST agents':

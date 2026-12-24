@@ -4,6 +4,7 @@ import {
   results,
   submissionResult,
 } from '../dist/modules/publishing/publishing.contracts.js';
+import { errorMessage } from '../dist/modules/publishing/errors.contracts.js';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
@@ -14,6 +15,8 @@ import {
   brandsSchema,
   brandSchema,
   workspacesSchema,
+  accountFilters,
+  pageSchema,
   issueSchema,
   grantSchema,
   named,
@@ -23,6 +26,7 @@ import {
   readySchema,
   unavailableSchema,
 } from '../dist/modules/operations/interfaces/health.schemas.js';
+import { errorExamples, requestExamples } from './lib/openapi-examples.mjs';
 import { isMain, root } from './lib/runtime.mjs';
 
 /** @param {string} description @param {z.ZodType} schema */
@@ -36,6 +40,64 @@ function response(description, schema) {
     },
   };
 }
+/** @param {string} description @param {keyof typeof errorExamples} status */
+function errorResponse(description, status) {
+  const [type, code, details] = errorExamples[status];
+  const example = {
+    error: {
+      type,
+      code,
+      message: errorMessage(code),
+      retryable: status === 429 || status === 503,
+      ...(details ? { details } : {}),
+      requestId: 'req_ejemplo',
+    },
+  };
+  const { content, ...rest } = response(description, contextErrorSchema);
+  return {
+    ...rest,
+    content: {
+      'application/json': { ...content['application/json'], example },
+    },
+  };
+}
+/** @param {z.ZodObject} schema */
+const queryParameters = (schema) =>
+  Object.entries(schema.shape).map(([name, field]) => ({
+    name,
+    in: 'query',
+    schema: z.toJSONSchema(/** @type {z.ZodType} */ (field), { io: 'input' }),
+  }));
+/** @param {boolean} required */
+const idempotencyHeader = (required) => ({
+  name: 'Idempotency-Key',
+  in: 'header',
+  required,
+  schema: { type: 'string', minLength: 16, maxLength: 128 },
+});
+/** @type {Record<string, [summary: string, query?: z.ZodObject]>} */
+const administration = {
+  getCurrentContext: [
+    'Consulta la identidad, el entorno y los permisos de la clave.',
+  ],
+  listWorkspaces: ['Lista los espacios autorizados.', pageSchema],
+  listAccounts: ['Lista las cuentas autorizadas.', accountFilters],
+  listBrands: ['Lista las marcas autorizadas.', pageSchema],
+  createBrand: ['Crea una marca en el espacio de la clave.'],
+  getBrand: ['Consulta una marca.'],
+  renameBrand: ['Cambia el nombre de una marca.'],
+  listAgents: ['Lista los agentes del espacio.', pageSchema],
+  createAgent: ['Crea un agente. Empieza sin permisos.'],
+  disableAgent: ['Deshabilita un agente y todas sus claves.'],
+  listKeys: ['Lista las claves del espacio, sin sus secretos.', pageSchema],
+  issueKey: [
+    'Emite una clave. El secreto se devuelve una sola vez. No admite Idempotency-Key: si pierdes la respuesta, revoca la clave y emite otra.',
+  ],
+  revokeKey: ['Revoca una clave.'],
+  listGrants: ['Lista los permisos concedidos y recibidos.', pageSchema],
+  createGrant: ['Concede una acción a un agente o a una agencia.'],
+  revokeGrant: ['Retira un permiso.'],
+};
 
 /** @param {string} operationId @param {z.ZodType} schema @param {z.ZodType} [body] @param {number} [status] */
 function operation(operationId, schema, body, status = 200) {
@@ -44,8 +106,11 @@ function operation(operationId, schema, body, status = 200) {
     operationId.startsWith('rename') ||
     operationId.startsWith('disable') ||
     operationId.startsWith('revoke');
+  const [summary, query] = administration[operationId] ?? [];
+  const example = requestExamples[operationId];
   return {
     operationId,
+    ...(summary ? { summary } : {}),
     security: [{ apiKey: [] }],
     parameters: [
       {
@@ -73,19 +138,9 @@ function operation(operationId, schema, body, status = 200) {
             },
           ]
         : []),
-      ...(operationId === 'listAccounts'
-        ? [
-            {
-              name: 'brandId',
-              in: 'query',
-              schema: { type: 'string', format: 'uuid' },
-            },
-            ...['network', 'accountType', 'status'].map((name) => ({
-              name,
-              in: 'query',
-              schema: { type: 'string' },
-            })),
-          ]
+      ...(query ? queryParameters(query) : []),
+      ...(['createBrand', 'createAgent', 'createGrant'].includes(operationId)
+        ? [idempotencyHeader(false)]
         : []),
     ],
     ...(body
@@ -95,6 +150,7 @@ function operation(operationId, schema, body, status = 200) {
             content: {
               'application/json': {
                 schema: z.toJSONSchema(body, { io: 'input' }),
+                ...(example ? { example } : {}),
               },
             },
           },
@@ -102,20 +158,18 @@ function operation(operationId, schema, body, status = 200) {
       : {}),
     responses: {
       [status]: response('Operación completada', schema),
-      401: response('Clave ausente, expirada o inválida', contextErrorSchema),
-      403: response(
-        'Permiso insuficiente u origen no permitido',
-        contextErrorSchema,
-      ),
-      404: response('Recurso no disponible', contextErrorSchema),
-      409: response('Conflicto', contextErrorSchema),
-      422: response('Solicitud inválida', contextErrorSchema),
-      429: response('Límite de solicitudes alcanzado', contextErrorSchema),
-      503: response('Servicio no disponible', contextErrorSchema),
+      ...(query ? { 400: errorResponse('Cursor inválido', 400) } : {}),
+      401: errorResponse('Clave ausente, expirada o inválida', 401),
+      403: errorResponse('Permiso insuficiente u origen no permitido', 403),
+      404: errorResponse('Recurso no disponible', 404),
+      409: errorResponse('Conflicto', 409),
+      422: errorResponse('Solicitud inválida', 422),
+      429: errorResponse('Límite de solicitudes alcanzado', 429),
+      503: errorResponse('Servicio no disponible', 503),
       ...(operationId === 'renameBrand'
         ? {
-            412: response('Versión obsoleta', contextErrorSchema),
-            428: response('Falta If-Match', contextErrorSchema),
+            412: errorResponse('Versión obsoleta', 412),
+            428: errorResponse('Falta If-Match', 428),
           }
         : {}),
     },
@@ -123,6 +177,9 @@ function operation(operationId, schema, body, status = 200) {
 }
 
 const id = z.uuid();
+/** @param {z.ZodType} item */
+const page = (item) =>
+  z.strictObject({ data: z.array(item), nextCursor: z.string().nullable() });
 const dates = {
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -185,6 +242,7 @@ const imageRequest = {
         endpoints.import_image.schema.omit({ brandId: true }),
         { io: 'input' },
       ),
+      example: requestExamples.import_image,
     },
     'image/jpeg': { schema: binary },
     'image/png': { schema: binary },
@@ -247,14 +305,14 @@ function publishingPaths() {
         ].includes(op)
           ? { 202: response('Pendiente de aprobación humana', results[op]) }
           : {}),
-        400: response(
+        400: errorResponse(
           'Petición inválida o clave de idempotencia ausente',
-          contextErrorSchema,
+          400,
         ),
         ...(edit
           ? {
-              412: response('Versión obsoleta', contextErrorSchema),
-              428: response('Precondición obligatoria', contextErrorSchema),
+              412: errorResponse('Versión obsoleta', 412),
+              428: errorResponse('Precondición obligatoria', 428),
             }
           : {}),
       },
@@ -277,7 +335,7 @@ function publishingPaths() {
             ],
             responses: {
               ...detail.responses,
-              413: response('Imagen demasiado grande', contextErrorSchema),
+              413: errorResponse('Imagen demasiado grande', 413),
             },
           }
         : detail;
@@ -285,10 +343,43 @@ function publishingPaths() {
   return paths;
 }
 
+// El orden agrupa la referencia por recorrido de uso.
+const groups = {
+  Contexto: ['me', 'workspaces'],
+  Marcas: ['brands', 'brand-transfers'],
+  Cuentas: ['networks', 'accounts', 'connect-sessions', 'test'],
+  Imágenes: ['media'],
+  Contenido: ['posts'],
+  Envíos: ['publish', 'publications', 'approvals'],
+  Eventos: ['events', 'webhook-endpoints'],
+  Acceso: ['agents', 'api-keys', 'grants'],
+  Servicio: ['health'],
+};
+const tags = Object.keys(groups).map((name) => ({ name }));
+/** @template {object} T @param {T} paths @returns {T} */
+function grouped(paths) {
+  for (const [route, methods] of Object.entries(paths)) {
+    const resource = route.replace('/v1/', '/').split('/')[1] ?? '';
+    const group = Object.entries(groups).find(([, names]) =>
+      names.includes(resource),
+    );
+    if (!group) throw new Error('Ruta sin grupo: ' + route);
+    for (const item of Object.values(/** @type {object} */ (methods)))
+      item.tags = [group[0]];
+  }
+  return paths;
+}
+
 // Describir solo las rutas que ya expone la aplicación compilada.
 export const document = {
   openapi: '3.1.1',
-  info: { title: '2post · Desarrollo local', version: '0.1.0' },
+  info: {
+    title: '2post API',
+    version: '0.2.0',
+    description:
+      'Publica y programa contenido en varias redes. Una clave 2p_test_ nunca publica en redes reales. Las listas devuelven 20 elementos por página, 100 como máximo: repite con nextCursor hasta que sea null.',
+  },
+  tags,
   components: {
     securitySchemes: {
       apiKey: {
@@ -320,7 +411,7 @@ export const document = {
       },
     },
   },
-  paths: {
+  paths: grouped({
     ...publishingPaths(),
     '/v1/me': { get: operation('getCurrentContext', contextSchema) },
     '/v1/workspaces': { get: operation('listWorkspaces', workspacesSchema) },
@@ -334,7 +425,7 @@ export const document = {
       patch: operation('renameBrand', savedBrand, named),
     },
     '/v1/agents': {
-      get: operation('listAgents', z.strictObject({ data: z.array(agent) })),
+      get: operation('listAgents', page(agent)),
       post: operation('createAgent', agent, named, 201),
     },
     '/v1/agents/{id}': {
@@ -345,7 +436,7 @@ export const document = {
       ),
     },
     '/v1/api-keys': {
-      get: operation('listKeys', z.strictObject({ data: z.array(keyInfo) })),
+      get: operation('listKeys', page(keyInfo)),
       post: operation(
         'issueKey',
         keyInfo.extend({
@@ -359,26 +450,28 @@ export const document = {
       delete: operation('revokeKey', z.strictObject({ id, workspaceId: id })),
     },
     '/v1/grants': {
-      get: operation('listGrants', z.strictObject({ data: z.array(grant) })),
+      get: operation('listGrants', page(grant)),
       post: operation('createGrant', grant, grantSchema, 201),
     },
     '/v1/grants/{id}': { delete: operation('revokeGrant', grant) },
     '/health/live': {
       get: {
         operationId: 'checkLiveness',
+        summary: 'Indica si el proceso responde.',
         responses: { 200: response('API disponible', liveSchema) },
       },
     },
     '/health/ready': {
       get: {
         operationId: 'checkReadiness',
+        summary: 'Indica si la base de datos responde.',
         responses: {
           200: response('PostgreSQL disponible', readySchema),
           503: response('PostgreSQL no disponible', unavailableSchema),
         },
       },
     },
-  },
+  }),
 };
 
 if (isMain(import.meta.url)) {
@@ -394,14 +487,7 @@ function editorialHeaders(e, edit) {
     ...(e.idempotent ||
     (e.status === 201 && e.path !== 'accounts/connect') ||
     e.scope === 'reschedule'
-      ? [
-          {
-            name: 'Idempotency-Key',
-            in: 'header',
-            required: !!e.idempotent,
-            schema: { type: 'string', minLength: 16, maxLength: 128 },
-          },
-        ]
+      ? [idempotencyHeader(!!e.idempotent)]
       : []),
     ...(edit
       ? [
@@ -428,11 +514,5 @@ function editorialHeaders(e, edit) {
 
 /** @param {import('../dist/modules/publishing/publishing.contracts.js').Endpoint} e */
 function editorialQuery(e) {
-  return e.method === 'GET'
-    ? Object.entries(e.schema.shape).map(([name, field]) => ({
-        name,
-        in: 'query',
-        schema: z.toJSONSchema(field, { io: 'input' }),
-      }))
-    : [];
+  return e.method === 'GET' ? queryParameters(e.schema) : [];
 }

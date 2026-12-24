@@ -1,5 +1,9 @@
-import { and, eq, isNull, or, sql, gt, desc } from 'drizzle-orm';
+import { and, eq, isNull, or, sql, gt, desc, type SQL } from 'drizzle-orm';
 import { apiLimit } from '../publishing/limits.js';
+import { hash } from '../publishing/session.js';
+import { receipts } from '../../../modules/publishing/publishing.schema.js';
+import { idempotencyKeyFormat } from '../../../modules/publishing/publishing.contracts.js';
+import { pager } from '../../../modules/identity/application/pagination.js';
 import type { DatabaseService } from '../database.service.js';
 import {
   brands,
@@ -267,50 +271,80 @@ async function listings(
   actor: Principal,
   cmd: Extract<Command, { op: 'listKeys' | 'listAgents' | 'listGrants' }>,
 ) {
-  const { home: workspaceId, environment } = actor;
+  const { home, environment, apiKeyId } = actor;
+  const { after, size, close } = pager([cmd.op, apiKeyId, home], cmd.page);
+  const options = async (
+    table: typeof agents | typeof apiKeys | typeof grants,
+    visible?: SQL,
+  ) => {
+    const order = [desc(table.createdAt), desc(table.id)];
+    if (!after) return { where: visible, order };
+    const [anchor] = await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(and(visible, eq(table.id, after)));
+    if (!anchor) throw new AccessError(400, 'invalid_cursor');
+    const position = sql`(select created_at,id from ${table} where id=${after})`;
+    return {
+      where: and(visible, sql`(${table.createdAt},${table.id})<${position}`),
+      order,
+    };
+  };
   switch (cmd.op) {
-    case 'listAgents':
-      return {
-        data: await tx
+    case 'listAgents': {
+      const { where, order } = await options(
+        agents,
+        and(
+          eq(agents.homeWorkspaceId, home),
+          eq(agents.environment, environment),
+        ),
+      );
+      return close(
+        await tx
           .select()
           .from(agents)
-          .where(
-            and(
-              eq(agents.homeWorkspaceId, workspaceId),
-              eq(agents.environment, environment),
-            ),
-          )
-          .orderBy(desc(agents.createdAt), desc(agents.id)),
-      };
-    case 'listKeys':
-      return {
-        data: await tx
+          .where(where)
+          .orderBy(...order)
+          .limit(size),
+      );
+    }
+    case 'listKeys': {
+      const { where, order } = await options(
+        apiKeys,
+        and(
+          eq(apiKeys.workspaceId, home),
+          eq(apiKeys.environment, environment),
+        ),
+      );
+      return close(
+        await tx
           .select(keySummary)
           .from(apiKeys)
-          .where(
-            and(
-              eq(apiKeys.workspaceId, workspaceId),
-              eq(apiKeys.environment, environment),
-            ),
-          )
-          .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id)),
-      };
-    case 'listGrants':
-      return {
-        data: await tx
+          .where(where)
+          .orderBy(...order)
+          .limit(size),
+      );
+    }
+    case 'listGrants': {
+      const { where, order } = await options(
+        grants,
+        or(
+          managedGrants(actor),
+          and(
+            eq(grants.agencyWorkspaceId, home),
+            eq(grants.environment, environment),
+          ),
+        ),
+      );
+      return close(
+        await tx
           .select()
           .from(grants)
-          .where(
-            or(
-              managedGrants(actor),
-              and(
-                eq(grants.agencyWorkspaceId, workspaceId),
-                eq(grants.environment, environment),
-              ),
-            ),
-          )
-          .orderBy(desc(grants.createdAt), desc(grants.id)),
-      };
+          .where(where)
+          .orderBy(...order)
+          .limit(size),
+      );
+    }
   }
 }
 async function editResource(
@@ -369,7 +403,7 @@ async function editResource(
         .returning();
       if (brand) return brand;
       if (!(await tx.select().from(brands).where(where)).length) missing();
-      throw new AccessError(412, 'version_mismatch');
+      throw new AccessError(412, 'precondition_failed');
     }
   }
 }
@@ -399,6 +433,51 @@ async function editKey(
       return revokeKey(tx, actor, cmd.id, now);
   }
 }
+// Comparte el espacio de claves con las operaciones editoriales. El bloqueo del espacio en
+// authenticate ordena dos peticiones simultáneas: la segunda encuentra el recibo de la primera.
+async function findReceipt(
+  tx: Tx,
+  actor: Principal,
+  cmd: Command,
+  now: Date,
+  intent?: string,
+) {
+  // Emitir una clave devuelve un secreto, que nunca se guarda para repetirlo.
+  if (!intent || !['createBrand', 'createAgent', 'grant'].includes(cmd.op))
+    return;
+  if (!idempotencyKeyFormat.test(intent))
+    throw new AccessError(422, 'idempotency_key_invalid');
+  const scope = { workspaceId: actor.home, environment: actor.environment };
+  const digest = hash(intent);
+  const fingerprint = hash([actor.apiKeyId, scope, cmd, 'v1']);
+  const where = and(
+    eq(receipts.workspaceId, scope.workspaceId),
+    eq(receipts.environment, scope.environment),
+    eq(receipts.digest, digest),
+  );
+  const [previous] = await tx.select().from(receipts).where(where);
+  if (previous && previous.expiresAt > now) {
+    if (previous.fingerprint !== fingerprint)
+      throw new AccessError(422, 'idempotency_key_reused');
+    return { response: previous.response, save: async () => {} };
+  }
+  if (previous) await tx.delete(receipts).where(where);
+  return {
+    response: undefined,
+    save: async (response: object) => {
+      await tx.insert(receipts).values({
+        ...scope,
+        digest,
+        fingerprint,
+        operation: cmd.op,
+        response: JSON.parse(JSON.stringify(response)),
+        httpStatus: 201,
+        permissions: [],
+        expiresAt: new Date(+now + 7 * 86400000),
+      });
+    },
+  };
+}
 export class PostgresAccess extends AccessStore {
   constructor(
     private readonly database: DatabaseService,
@@ -416,18 +495,20 @@ export class PostgresAccess extends AccessStore {
       directory(tx, await this.countRequest(tx, key)),
     );
   }
-  async manage(key: string, selector: string | undefined, cmd: Command) {
+  async manage(
+    key: string,
+    selector: string | undefined,
+    cmd: Command,
+    intent?: string,
+  ) {
     await this.database.db.transaction((tx) => this.countRequest(tx, key));
     return this.database.db.transaction(async (tx) => {
       const actor = await authenticate(tx, this.materials, key, true);
       requireAdmin(actor, selector, cmd);
-      const result = await management(
-        tx,
-        actor,
-        cmd,
-        this.materials,
-        await clock(tx),
-      );
+      const now = await clock(tx);
+      const receipt = await findReceipt(tx, actor, cmd, now, intent);
+      if (receipt?.response) return receipt.response;
+      const result = await management(tx, actor, cmd, this.materials, now);
       if ('id' in result)
         await tx.insert(audit).values({
           workspaceId:
@@ -438,6 +519,7 @@ export class PostgresAccess extends AccessStore {
           action: cmd.op,
           resourceId: result.id,
         });
+      if (receipt) await receipt.save(result);
       return result;
     });
   }

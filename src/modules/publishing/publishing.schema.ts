@@ -307,6 +307,8 @@ export const receipts = pgTable(
   {
     ...recordFields(),
     ...scope(),
+    // Nulo en operaciones de administración, que no pertenecen a una marca.
+    brandId: uuid('brand_id'),
     digest: text('key_digest').notNull(),
     fingerprint: text('request_fingerprint').notNull(),
     operation: text('operation').notNull(),

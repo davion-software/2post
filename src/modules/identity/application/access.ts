@@ -1,4 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { AccessError } from './access-error.js';
+import { pageOf, type PageInput } from './pagination.js';
+
+export { AccessError };
 
 type Environment = 'test' | 'live';
 export const actions = [
@@ -27,16 +31,6 @@ export const adminActions = [
   'autonomy:manage',
 ];
 
-export class AccessError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    readonly scope?: string,
-    readonly details?: Record<string, unknown>,
-  ) {
-    super(code);
-  }
-}
 export function missing(): never {
   throw new AccessError(404, 'not_found');
 }
@@ -127,7 +121,7 @@ export type Command =
   | { op: 'disableAgent'; id: string }
   | { op: 'revokeKey'; id: string }
   | { op: 'revokeGrant'; id: string }
-  | { op: 'listAgents' | 'listKeys' | 'listGrants' }
+  | { op: 'listAgents' | 'listKeys' | 'listGrants'; page: PageInput }
   | { op: 'issueKey'; name: string; agentId?: string; expiresAt?: Date }
   | { op: 'grant'; input: GrantInput };
 
@@ -168,6 +162,7 @@ export abstract class AccessStore {
     key: string,
     workspaceId: string | undefined,
     command: Command,
+    intent?: string,
   ): Promise<unknown>;
 }
 
@@ -336,17 +331,51 @@ export class DirectoryView {
   }
   brands() {
     if (!this.can('brands:read')) denied('brands:read');
-    return { data: this.data.brands, nextCursor: null };
+    return this.data.brands;
+  }
+  page<T extends { id: string }>(
+    name: string,
+    items: T[],
+    input: PageInput,
+    filters: object = {},
+  ) {
+    const { actor, workspaces } = this.data;
+    const rules = workspaces.flatMap((w) => w.permissions.map((p) => p.id));
+    const binding = [
+      name,
+      actor.apiKeyId,
+      workspaces.map((w) => w.id).sort(),
+      [...new Set(rules)].sort(),
+      Object.entries(filters)
+        .filter(([, v]) => v !== undefined)
+        .sort(([x], [y]) => (x < y ? -1 : 1)),
+    ];
+    return pageOf(items, binding, input);
   }
 }
+export function listBrands(view: DirectoryView, input: PageInput) {
+  return view.page('brands', view.brands(), input);
+}
+export function listWorkspaces(view: DirectoryView, input: PageInput) {
+  return view.page('workspaces', view.me().workspaces, input);
+}
 export function getBrand(view: DirectoryView, id: string) {
-  return view.brands().data.find((b) => b.id === id) ?? missing();
+  return view.brands().find((b) => b.id === id) ?? missing();
 }
 export function listAccounts(
   view: DirectoryView,
-  brandId?: string,
-  filter: { status?: string; accountType?: string; network?: string } = {},
+  {
+    limit,
+    cursor,
+    ...filter
+  }: PageInput & {
+    brandId?: string;
+    status?: string;
+    accountType?: string;
+    network?: string;
+  } = {},
 ) {
+  const { brandId } = filter;
   if (!view.can('accounts:read')) denied('accounts:read');
   if (
     brandId &&
@@ -354,34 +383,32 @@ export function listAccounts(
     !view.data.brands.some((b) => b.id === brandId)
   )
     missing();
-  return {
-    data: view.data.accounts
-      .filter((a) => !brandId || a.brandId === brandId)
-      .map(
-        ({
-          active,
-          disconnectedAt,
-          externalId,
-          draftOnly: _draftOnly,
-          ...a
-        }) => ({
-          ...(externalId ? { externalId } : {}),
-          ...a,
-          status: disconnectedAt
-            ? 'disconnected'
-            : active === false
-              ? 'reconnect_required'
-              : 'active',
-        }),
-      )
-      .filter(
-        (a) =>
-          (!filter.network || a.network === filter.network) &&
-          (!filter.accountType || a.accountType === filter.accountType) &&
-          (!filter.status || a.status === filter.status),
-      ),
-    nextCursor: null,
-  };
+  const accounts = view.data.accounts
+    .filter((a) => !brandId || a.brandId === brandId)
+    .map(
+      ({
+        active,
+        disconnectedAt,
+        externalId,
+        draftOnly: _draftOnly,
+        ...a
+      }) => ({
+        ...(externalId ? { externalId } : {}),
+        ...a,
+        status: disconnectedAt
+          ? 'disconnected'
+          : active === false
+            ? 'reconnect_required'
+            : 'active',
+      }),
+    )
+    .filter(
+      (a) =>
+        (!filter.network || a.network === filter.network) &&
+        (!filter.accountType || a.accountType === filter.accountType) &&
+        (!filter.status || a.status === filter.status),
+    );
+  return view.page('accounts', accounts, { limit, cursor }, filter);
 }
 
 export class AccessService {
@@ -389,7 +416,12 @@ export class AccessService {
   async directory(key: string, workspaceId?: string) {
     return new DirectoryView(await this.store.load(key), workspaceId);
   }
-  manage(key: string, workspaceId: string | undefined, cmd: Command) {
-    return this.store.manage(key, workspaceId, cmd);
+  manage(
+    key: string,
+    workspaceId: string | undefined,
+    cmd: Command,
+    intent?: string,
+  ) {
+    return this.store.manage(key, workspaceId, cmd, intent);
   }
 }

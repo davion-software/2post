@@ -4,8 +4,8 @@ import { expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   errorMessages,
+  executionError,
   invalidFields,
-  lastError,
 } from '../../src/modules/publishing/errors.contracts.js';
 
 test('cada código que emite la API tiene un texto accionable', () => {
@@ -50,24 +50,24 @@ test('los campos inválidos se nombran sin repetir los valores recibidos', () =>
   expect(JSON.stringify(fields)).not.toContain('privado');
 });
 
-test('lastError distingue un resultado incierto de un fallo y de un éxito', () => {
+test('executionError distingue un resultado incierto de un fallo y de un éxito', () => {
   const row = {
     status: 'published',
     errorCode: null,
-    errorAttribution: null,
-    updatedAt: new Date(0),
+    attribution: null,
+    occurredAt: new Date(0),
   };
-  expect(lastError(row)).toBeNull();
-  expect(lastError({ ...row, status: 'unknown' })).toMatchObject({
+  expect(executionError(row)).toBeNull();
+  expect(executionError({ ...row, status: 'unknown' })).toMatchObject({
     code: 'outcome_unknown',
     retryable: false,
   });
   expect(
-    lastError({
+    executionError({
       ...row,
       status: 'failed',
       errorCode: 'retries_exhausted',
-      errorAttribution: 'provider',
+      attribution: 'provider',
     }),
   ).toMatchObject({ attribution: 'provider', retryable: true });
 });

@@ -99,11 +99,15 @@ const account = brandSchema.omit({ version: true }).extend({
   isDefault: z.boolean(),
 });
 const list = <T extends z.ZodType>(item: T) =>
-  z.strictObject({ data: z.array(item), nextCursor: z.null() });
+  z.strictObject({ data: z.array(item), nextCursor: z.string().nullable() });
 export const workspacesSchema = list(workspace);
 export const brandsSchema = list(brandSchema);
 export const accountsSchema = list(account);
-export const accountFilters = z.strictObject({
+export const pageSchema = z.strictObject({
+  limit: z.int().min(1).max(100).optional(),
+  cursor: z.string().max(512).optional(),
+});
+export const accountFilters = pageSchema.extend({
   brandId: id.optional(),
   network: account.shape.network.optional(),
   status: account.shape.status.optional(),

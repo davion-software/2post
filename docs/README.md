@@ -8,6 +8,8 @@ El [modelo de publicación multired](adr/0005-publicacion-multired.md) sigue el 
 
 La [biblioteca multimedia](adr/0006-biblioteca-multimedia.md) define qué archivos guarda cada marca, cómo copiarlos y cómo contabilizar el almacenamiento.
 
+Los [cambios de la API](API-CHANGELOG.md) indican qué debe adaptar un cliente en cada versión de la referencia.
+
 La [guía de P8](references/P8.md) describe cómo consultar métricas, actuar ante alertas, probar la carga y reconciliar envíos al restaurar PostgreSQL.
 
 La [guía de P7](references/P7.md) reproduce el flujo completo de publicación con el cliente TypeScript y MCP Inspector sobre cuentas simuladas.

@@ -14,11 +14,17 @@ import {
   AccessError,
   getBrand,
   listAccounts,
+  listBrands,
+  listWorkspaces,
   invalid,
   unauthorized,
 } from '../application/access.js';
 import { handleContextMcp } from './context.mcp.js';
-import { contextSchema, accountFilters } from './context.schemas.js';
+import {
+  contextSchema,
+  accountFilters,
+  pageSchema,
+} from './context.schemas.js';
 import { command } from './commands.js';
 
 function reject(reply: FastifyReply, cause: unknown, logger: ContextLog) {
@@ -40,6 +46,12 @@ function failedRequest(request: FastifyRequest): FailedRequest {
 function setVersion(reply: FastifyReply, result: unknown) {
   if (typeof result === 'object' && result && 'version' in result)
     reply.header('etag', '"' + String(result.version) + '"');
+}
+function queryOf({ query }: FastifyRequest) {
+  const values = z.record(z.string(), z.string()).parse(query);
+  return values.limit === undefined
+    ? values
+    : { ...values, limit: Number(values.limit) };
 }
 function keyFor(request: FastifyRequest) {
   const { host, origin, authorization } = request.headers;
@@ -163,15 +175,19 @@ export class ContextController {
       ) {
         return await this.read(req, reply, resource, id, secret, scope);
       }
-      z.strictObject({}).parse(req.query);
+      const page =
+        req.method === 'GET' && !id ? pageSchema : z.strictObject({});
       const cmd = command(
         req.method,
         resource,
         id,
         req.body,
         req.headers['if-match'],
+        page.parse(queryOf(req)),
       );
-      const result = await this.access.manage(secret, scope, cmd);
+      const intent = req.headers['idempotency-key'];
+      if (intent !== undefined && typeof intent !== 'string') invalid();
+      const result = await this.access.manage(secret, scope, cmd, intent);
       if (resource === 'brands') setVersion(reply, result);
       return reply.status(req.method === 'POST' ? 201 : 200).send(result);
     } catch (error) {
@@ -189,14 +205,15 @@ export class ContextController {
   ) {
     const view = await this.access.directory(secret, scope);
     if (resource === 'accounts') {
-      const filters = accountFilters.parse(req.query);
-      return reply.send(listAccounts(view, filters.brandId, filters));
+      return reply.send(listAccounts(view, accountFilters.parse(queryOf(req))));
     }
-    z.strictObject({}).parse(req.query);
-    if (resource === 'me') return reply.send(contextSchema.parse(view.me()));
     if (resource === 'workspaces')
-      return reply.send({ data: view.me().workspaces, nextCursor: null });
-    if (!id) return reply.send(view.brands());
+      return reply.send(listWorkspaces(view, pageSchema.parse(queryOf(req))));
+    if (resource === 'brands' && !id)
+      return reply.send(listBrands(view, pageSchema.parse(queryOf(req))));
+    z.strictObject({}).parse(req.query);
+    if (resource === 'me' || !id)
+      return reply.send(contextSchema.parse(view.me()));
     const brand = getBrand(view, id);
     return reply.header('etag', '"' + brand.version + '"').send(brand);
   }

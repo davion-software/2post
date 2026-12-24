@@ -211,7 +211,7 @@ Completar API-01 a API-03 y E2E-34/35 con un integrador que solo tenga acceso a 
 
 ## 10. P7: verificar el flujo completo con clientes MCP
 
-**Estado del piloto.** E2E-07, 08, 11, 12, 32 y 33 se comprobaron en la [suite de P7](../test/integration/mcp-pilot.test.ts) con el cliente de referencia y redes simuladas. MCP Inspector 2.19.0 también completó E2E-11 y recibió el error de selección de cuenta mediante Streamable HTTP en loopback. La [guía](references/P7.md) distingue las pruebas de protocolo de las decisiones programadas del cliente de conversación. El despliegue remoto público y las pruebas con agentes personales siguen sin verificar. El alcance de MVP de MED-07 y MED-09, incluido E2E-26, sigue pendiente.
+**Estado del piloto.** E2E-07, 08, 11, 12, 32 y 33 se comprobaron en la [suite de P7](../test/integration/mcp-pilot.test.ts) con el cliente de referencia y redes simuladas. MCP Inspector 2.19.0 también completó E2E-11 y recibió el error de selección de cuenta mediante Streamable HTTP en loopback. La [guía](references/P7.md) distingue las pruebas de protocolo de las decisiones programadas del cliente de conversación. El despliegue remoto público y las pruebas con agentes personales siguen sin verificar. MED-07 y MED-09 se añadieron el 24 de diciembre de 2026, con las pruebas de [variantes](../test/integration/image-variants.test.ts).
 
 Requisitos: MCP, PR-01, E2E-07/08/11/12/32/33. Integra las entregas REST y MCP de P0 a P5.
 

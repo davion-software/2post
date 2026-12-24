@@ -28,6 +28,8 @@ const sources: Record<Network, string[]> = {
   bluesky: [lexicons + 'feed/post.json', lexicons + 'embed/images.json'],
   linkedin: [linkedinDocs + 'posts-api', linkedinDocs + 'images-api'],
 };
+// Ninguna red ofrece todavía una búsqueda que confirme un envío concreto.
+export const reconciliation = 'unsupported';
 export function catalog(test: boolean, live: readonly string[] = []) {
   return {
     data: networks.map((network) =>
@@ -44,7 +46,7 @@ export function catalog(test: boolean, live: readonly string[] = []) {
               dimensions: null,
               altText: true,
             },
-            reconciliation: 'unsupported',
+            reconciliation,
             idempotentCreate: false,
             providerTransformations:
               test || network !== 'bluesky' ? [] : ['cdn_image_reencoding'],

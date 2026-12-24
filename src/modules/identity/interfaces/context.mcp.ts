@@ -10,6 +10,8 @@ import {
   AccessError,
   getBrand,
   listAccounts,
+  listBrands,
+  listWorkspaces,
   DirectoryView,
 } from '../application/access.js';
 import {
@@ -19,8 +21,11 @@ import {
   brandSchema,
   accountsSchema,
   accountFilters,
+  pageSchema,
 } from './context.schemas.js';
 
+const more =
+  ' Devuelve 20 por página. Si nextCursor no es null, repite con ese cursor.';
 const selector = z.strictObject({ workspaceId: z.uuid().optional() });
 function createServer(
   view: DirectoryView,
@@ -62,36 +67,37 @@ function createServer(
     server.registerTool(
       'list_accounts',
       {
-        description: 'Lista las cuentas autorizadas.',
+        description: 'Lista las cuentas autorizadas.' + more,
         inputSchema: selector.extend(accountFilters.shape),
         outputSchema: toolOutput(accountsSchema),
         annotations,
       },
-      ({ workspaceId, brandId, ...filters }) =>
-        read(workspaceId, (v) => listAccounts(v, brandId, filters)),
+      ({ workspaceId, ...filters }) =>
+        read(workspaceId, (v) => listAccounts(v, filters)),
     );
   }
   if (view.can('brands:read')) {
     server.registerTool(
       'list_brands',
       {
-        description: 'Lista las marcas autorizadas.',
-        inputSchema: selector,
+        description: 'Lista las marcas autorizadas.' + more,
+        inputSchema: selector.extend(pageSchema.shape),
         outputSchema: toolOutput(brandsSchema),
         annotations,
       },
-      ({ workspaceId }) => read(workspaceId, (v) => v.brands()),
+      ({ workspaceId, ...page }) =>
+        read(workspaceId, (v) => listBrands(v, page)),
     );
   }
   server.registerTool(
     'list_workspaces',
     {
-      description: 'Lista los espacios autorizados.',
-      inputSchema: z.strictObject({}),
+      description: 'Lista los espacios autorizados.' + more,
+      inputSchema: pageSchema,
       outputSchema: toolOutput(workspacesSchema),
       annotations,
     },
-    () => result(view, { data: view.me().workspaces, nextCursor: null }),
+    (page) => read(undefined, (v) => listWorkspaces(v, page)),
   );
   server.registerTool(
     'whoami',
