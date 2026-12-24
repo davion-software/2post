@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { cp, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -53,7 +53,10 @@ export async function checkSecrets(selfTest = false) {
     const { command, args } = secretScanCommand(snapshot, env);
     await run(command, args, { env });
     if (selfTest) {
-      const dummy = randomBytes(32).toString('base64url');
+      // Valor fijo: Gitleaks descarta cerca del 1,5 % de las claves aleatorias.
+      const dummy = createHash('sha256')
+        .update('2post-scanner-probe')
+        .digest('base64url');
       await writeFile(
         resolve(snapshot, '__scanner_probe__.txt'),
         `api_key = "${dummy}"\n`,
