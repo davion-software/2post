@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import { PgBoss } from 'pg-boss';
-import { afterEach, beforeAll, expect, it, vi } from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vite-plus/test';
 import {
   createWorkerApplication,
   Execution,
@@ -11,16 +11,22 @@ import {
   loadConfig,
   prepareQueueSchema,
 } from '../helpers/compiled.js';
+import { pilot } from '../helpers/pilot.js';
 import {
   parseEnvelope,
   printedEvents,
   sentryEnvironment,
 } from '../helpers/sentry-events.js';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
-if (!databaseUrl)
-  throw new Error('TEST_DATABASE_URL is required for integration tests');
-beforeAll(() => prepareQueueSchema(databaseUrl));
+// Una base propia y migrada. Sin tablas, cada ciclo del worker produciría eventos.
+let database: Awaited<ReturnType<typeof pilot>>;
+let databaseUrl: string;
+beforeAll(async () => {
+  database = await pilot();
+  databaseUrl = database.url;
+  await prepareQueueSchema(databaseUrl);
+});
+afterAll(() => database?.close());
 afterEach(() => {
   vi.unstubAllGlobals();
   initSentry(loadConfig({ DATABASE_URL: databaseUrl }), 'worker');
