@@ -36,10 +36,14 @@ export const DIRECT_SDK = Symbol('DIRECT_SDK');
           BLUESKY_ENABLED,
           PUBLIC_ORIGIN,
           BLUESKY_PILOT_ORIGIN,
+          BLUESKY_CLIENT_KEY,
           SOCIAL_CREDENTIAL_KEY: key,
         } = config.values;
         const origin = BLUESKY_ENABLED ? PUBLIC_ORIGIN : BLUESKY_PILOT_ORIGIN;
-        return origin && key ? new BlueskyClient(sdk, origin, key) : null;
+        const clientKey = BLUESKY_ENABLED ? BLUESKY_CLIENT_KEY : undefined;
+        return origin && key
+          ? new BlueskyClient(sdk, origin, key, clientKey)
+          : null;
       },
     },
     {

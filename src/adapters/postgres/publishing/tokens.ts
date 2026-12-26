@@ -2,7 +2,7 @@ import { lockSubscription } from '../capacity.js';
 import { accessWarning, accountEvent } from './events.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { credentials } from '../../../modules/publishing/publishing.schema.js';
 import { socialAccounts } from '../../../modules/workspaces/brands.schema.js';
 import { audit } from '../../../modules/identity/access.schema.js';
@@ -174,6 +174,29 @@ export class TokenStore {
             ),
           );
       }
+    }
+  }
+  // Un token de renovación sin usar también caduca. Una cuenta puede pasar meses sin publicar.
+  async keepAlive(reportError: (error: unknown) => void, signal?: AbortSignal) {
+    const rows = await this.db.db
+      .select({ row: credentials, network: socialAccounts.network })
+      .from(credentials)
+      .innerJoin(socialAccounts, eq(socialAccounts.id, credentials.accountId))
+      .where(
+        and(
+          eq(socialAccounts.active, true),
+          // Con un final fijo, renovar no lo aplaza.
+          isNull(credentials.accessEndsAt),
+          isNull(credentials.lease),
+          lt(credentials.updatedAt, sql`clock_timestamp()-interval '30 days'`),
+        ),
+      )
+      .orderBy(credentials.updatedAt)
+      .limit(20);
+    for (const { row, network } of rows) {
+      if (signal?.aborted) return;
+      if (!this.clients.get(network)) continue;
+      await this.get(row, row.accountId, row).catch(reportError);
     }
   }
   async get(

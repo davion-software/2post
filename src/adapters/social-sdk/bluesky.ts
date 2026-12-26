@@ -1,3 +1,4 @@
+import { createECDH, createHash } from 'node:crypto';
 import {
   attachment,
   refusal,
@@ -21,15 +22,33 @@ const legacyScope = 'atproto repo:app.bsky.feed.post?action=create';
 const imageScope = 'blob:image/*';
 const scope = legacyScope + ' ' + imageScope;
 
+// El identificador sale de la parte pública (RFC 7638): una clave distinta nunca lo repite.
+function signingKey(secret: string) {
+  const pair = createECDH('prime256v1');
+  pair.setPrivateKey(secret, 'hex');
+  const point = pair.getPublicKey();
+  const x = point.subarray(1, 33).toString('base64url');
+  const y = point.subarray(33).toString('base64url');
+  const kid = createHash('sha256')
+    .update(JSON.stringify({ crv: 'P-256', kty: 'EC', x, y }))
+    .digest('base64url');
+  const d = Buffer.from(secret, 'hex').toString('base64url');
+  return { kid, privateJwk: { kty: 'EC', crv: 'P-256', x, y, d } };
+}
+
 export class BlueskyClient extends SocialClient<OAuthSession> {
   readonly network = 'bluesky';
+  // Solo en HTTPS. AT Protocol no admite clave propia en un cliente local.
+  private readonly clientKey?: ReturnType<typeof signingKey>;
   constructor(
     private sdk: DirectSdk,
     origin: string,
     key: string,
+    clientSecret?: string,
     readonly transport: typeof fetch = pinnedFetch,
   ) {
     super(origin, key);
+    if (clientSecret) this.clientKey = signingKey(clientSecret);
   }
   identity(session: OAuthSession) {
     return { externalId: session.did, name: session.handle ?? session.did };
@@ -50,6 +69,13 @@ export class BlueskyClient extends SocialClient<OAuthSession> {
       clientName: '2post',
       redirectUris: [this.redirectUri],
       scope,
+      ...(this.clientKey
+        ? {
+            jwks: {
+              keys: [this.sdk.oauth.blueskyOAuthPublicJwk(this.clientKey)],
+            },
+          }
+        : {}),
     });
   }
   private options(scopeValue = scope) {
@@ -68,6 +94,7 @@ export class BlueskyClient extends SocialClient<OAuthSession> {
       scope,
       defaultServer: 'https://bsky.social',
       clientId,
+      ...(this.clientKey ? { clientKey: this.clientKey } : {}),
     };
   }
   async start(state: string, codeChallenge: string) {
@@ -126,6 +153,9 @@ export class BlueskyClient extends SocialClient<OAuthSession> {
     return session;
   }
   async refresh(session: OAuthSession) {
+    // La red liga cada sesión a la clave con la que se autorizó. Repetir más tarde no lo cambia.
+    if (session.clientKeyId !== this.clientKey?.kid)
+      throw new Error('Client key changed');
     let exchanged = false;
     // Las consultas previas usan GET. El primer POST entrega el token de renovación.
     const observed: typeof fetch = async (input, init) => {

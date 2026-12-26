@@ -48,6 +48,11 @@ const environmentSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Clave privada P-256 que identifica a 2post ante Bluesky. Su parte pública se publica.
+  BLUESKY_CLIENT_KEY: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   BLUESKY_PILOT_ORIGIN: z
     .string()
     .regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
@@ -214,6 +219,7 @@ export function loadConfig(environment: Variables = process.env): AppConfig {
   const {
     PUBLIC_ORIGIN,
     BLUESKY_ENABLED,
+    BLUESKY_CLIENT_KEY: clientKey,
     BLUESKY_PILOT_ORIGIN: origin,
     SOCIAL_CREDENTIAL_KEY: key,
     HOST,
@@ -233,10 +239,13 @@ export function loadConfig(environment: Variables = process.env): AppConfig {
     (!PUBLIC_ORIGIN ||
       !key ||
       key === API_KEY_PEPPER ||
+      !clientKey ||
+      [key, API_KEY_PEPPER].includes(clientKey) ||
       result.data.TWOPOST_STAGE !== 'production')
   )
     throw invalid(
       'BLUESKY_ENABLED',
+      'BLUESKY_CLIENT_KEY',
       'PUBLIC_ORIGIN',
       'SOCIAL_CREDENTIAL_KEY',
       'TWOPOST_STAGE',

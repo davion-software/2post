@@ -62,7 +62,8 @@ if [[ $profile == staging ]]; then
   settings+=(-e RAILWAY_PROJECT_NAME=2post -e RAILWAY_ENVIRONMENT_NAME=staging --cpus=0.1 --memory=256m --memory-swap=256m -e DATABASE_POOL_MAX=4 -e BLUESKY_ENABLED=false)
 else
   export SOCIAL_CREDENTIAL_KEY="$(node -p 'crypto.randomBytes(32).toString("hex")')"
-  settings+=(-e SOCIAL_CREDENTIAL_KEY -e BLUESKY_ENABLED=true -e AWS_EXECUTION_ENV=AWS_ECS_FARGATE)
+  export BLUESKY_CLIENT_KEY="$(node -p 'crypto.randomBytes(32).toString("hex")')"
+  settings+=(-e SOCIAL_CREDENTIAL_KEY -e BLUESKY_CLIENT_KEY -e BLUESKY_ENABLED=true -e AWS_EXECUTION_ENV=AWS_ECS_FARGATE)
 fi
 docker run -d --name "$prefix-api" "${settings[@]}" \
   -e "DATABASE_URL=postgresql://api@$dbhost:5432/pilot" "$image" >/dev/null

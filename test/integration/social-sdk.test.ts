@@ -181,6 +181,48 @@ it.each(platforms)(
   },
 );
 
+// NET-03: Bluesky mide los enlaces en bytes UTF-8, no en caracteres de JavaScript.
+it.each([
+  ['emoji de 4 bytes', '🪐🚀 ', ' 🎉'],
+  ['familia unida con ZWJ', '👩‍👩‍👧‍👦 mira ', ' 👩🏽‍💻'],
+  ['acento combinado', 'Cafe\u0301 en ', ' man\u0303ana'],
+  ['chino y japonés', '新しい投稿 ', ' 查看更多'],
+  ['paréntesis y punto', 'Lee (', ').'],
+])(
+  'marca solo la URL en Bluesky con %s y conserva el texto',
+  async (_, before, after) => {
+    const url = 'https://example.com/ruta?a=1';
+    const second = 'https://example.org/';
+    const message = before + url + after + ' ' + second;
+    const { calls, fetch } = simulatedNetwork();
+    const { account, social } = target('bluesky', fetch);
+    await social.posts.publish(
+      { targets: [{ account }], content: { text: message } },
+      { retry: { maxAttempts: 1 } },
+    );
+    const { record } = (await calls.at(-1)!.json()) as {
+      record: {
+        text: string;
+        facets: {
+          index: { byteStart: number; byteEnd: number };
+          features: { uri: string }[];
+        }[];
+      };
+    };
+    expect(record.text).toBe(message);
+    const bytes = Buffer.from(message);
+    expect(
+      record.facets.map(({ index, features }) => [
+        bytes.subarray(index.byteStart, index.byteEnd).toString(),
+        features[0]!.uri,
+      ]),
+    ).toEqual([
+      [url, url],
+      [second, second],
+    ]);
+  },
+);
+
 it('demonstrates why a key alone cannot deduplicate social dispatches without a store', async () => {
   const { calls, fetch } = simulatedNetwork();
   const { account, social } = target('x', fetch);

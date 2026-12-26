@@ -16,12 +16,20 @@ import {
   recordCommercial,
   commercialCommand,
 } from '../helpers/compiled.js';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import {
+  createHash,
+  createPublicKey,
+  type JsonWebKey,
+  randomBytes,
+  randomUUID,
+  verify as verifySignature,
+} from 'node:crypto';
 import { afterAll, beforeAll, expect, it, vi } from 'vite-plus/test';
 import { sql } from 'drizzle-orm';
 import { pilot } from '../helpers/pilot.js';
 import {
   BlueskyClient,
+  DIRECT_SDK,
   SocialClients,
   RequestNotSent,
   TokenStore,
@@ -206,6 +214,7 @@ function provider(app = local.app) {
     moved: false,
     denied: false,
     paths: [] as string[],
+    assertions: [] as string[],
   };
   function createRecord(text: string, response: (v: object) => Response) {
     calls.creates++;
@@ -268,6 +277,8 @@ function provider(app = local.app) {
     }
     const text = await req.text();
     const params = new URLSearchParams(text);
+    const assertion = params.get('client_assertion');
+    if (assertion) calls.assertions.push(assertion);
     if (pathname === '/oauth/par') {
       calls.clientId = params.get('client_id') ?? '';
       calls.redirectUri = params.get('redirect_uri') ?? '';
@@ -746,7 +757,7 @@ function discovery(
       require_pushed_authorization_requests: true,
       authorization_response_iss_parameter_supported: true,
       client_id_metadata_document_supported: true,
-      token_endpoint_auth_methods_supported: ['none'],
+      token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
       scopes_supported: ['atproto'],
     });
   if (origin === 'https://plc.directory')
@@ -2730,6 +2741,8 @@ it('C1 valida el gateway, los metadatos y el callback HTTPS de Bluesky sin expon
   const host = 'api.example.test',
     origin = 'https://' + host;
   const d = await fixture('live');
+  const clientKey = randomBytes(32).toString('hex');
+  const credentialKey = randomBytes(32).toString('hex');
   const app = await createApiApplication(
     loadConfig({
       NODE_ENV: 'production',
@@ -2738,7 +2751,8 @@ it('C1 valida el gateway, los metadatos y el callback HTTPS de Bluesky sin expon
       TWOPOST_STAGE: 'production',
       API_KEY_PEPPER: local.pepper,
       DATABASE_URL: local.url,
-      SOCIAL_CREDENTIAL_KEY: randomBytes(32).toString('hex'),
+      SOCIAL_CREDENTIAL_KEY: credentialKey,
+      BLUESKY_CLIENT_KEY: clientKey,
       LOG_LEVEL: 'silent',
     }),
   );
@@ -2760,9 +2774,17 @@ it('C1 valida el gateway, los metadatos y el callback HTTPS de Bluesky sin expon
       client_id: origin + path,
       redirect_uris: [origin + '/connect/callback'],
       dpop_bound_access_tokens: true,
-      token_endpoint_auth_method: 'none',
+      token_endpoint_auth_method: 'private_key_jwt',
+      token_endpoint_auth_signing_alg: 'ES256',
       application_type: 'web',
     });
+    const { keys } = metadata.json<{ jwks: { keys: JsonWebKey[] } }>().jwks;
+    expect(keys).toEqual([
+      expect.objectContaining({ kty: 'EC', crv: 'P-256', use: 'sig' }),
+    ]);
+    expect(keys[0]).not.toHaveProperty('d');
+    const secret = Buffer.from(clientKey, 'hex').toString('base64url');
+    expect(metadata.body).not.toContain(secret);
     for (const change of [
       { host: 'other.example.test' },
       { 'x-forwarded-host': 'other.example.test' },
@@ -2885,6 +2907,80 @@ it('C1 valida el gateway, los metadatos y el callback HTTPS de Bluesky sin expon
     ).toBe(200);
     expect(calls.tokens).toBe(1);
     expect(calls.creates).toBe(0);
+    const signed = () => {
+      const token = calls.assertions.at(-1)!;
+      const [head, body, signature] = token.split('.') as [
+        string,
+        string,
+        string,
+      ];
+      const valid = verifySignature(
+        'sha256',
+        Buffer.from(head + '.' + body),
+        {
+          key: createPublicKey({ key: keys[0] as JsonWebKey, format: 'jwk' }),
+          dsaEncoding: 'ieee-p1363',
+        },
+        Buffer.from(signature, 'base64url'),
+      );
+      return {
+        valid,
+        ...JSON.parse(Buffer.from(body, 'base64url').toString('utf8')),
+      };
+    };
+    // La red comprueba esta firma con la clave publicada.
+    expect(calls.assertions).toHaveLength(2);
+    expect(signed()).toMatchObject({
+      valid: true,
+      iss: metadata.json().client_id,
+      aud: issuer,
+    });
+
+    const [account] = (
+      await app.inject({ url: '/v1/accounts', headers: auth })
+    ).json().data;
+    expect(account).toMatchObject({ status: 'active' });
+    expect(account).not.toHaveProperty('accessExpiresAt');
+    const scope = {
+      brandId: d.brandId,
+      workspaceId: d.owner.workspaceId,
+      environment: 'live' as const,
+    };
+    const age = (days: number) =>
+      local.database.db.execute(
+        sql`update social_credentials set updated_at=now()-${days}*interval '1 day' where social_account_id=${account.id}`,
+      );
+    const failures: unknown[] = [];
+    const store = new TokenStore(local.database, app.get(SocialClients));
+    const keep = () => store.keepAlive((error) => failures.push(error));
+    await age(29);
+    await keep();
+    expect(calls.tokens).toBe(1);
+    await age(31);
+    await keep();
+    await keep();
+    expect(calls.tokens).toBe(2);
+    expect(calls.assertions).toHaveLength(3);
+    expect(signed().valid).toBe(true);
+    expect(failures).toEqual([]);
+
+    // Cambiar la clave no se puede reintentar: la cuenta pide otro consentimiento sin llamar a la red.
+    const rotated = new BlueskyClient(
+      app.get(DIRECT_SDK),
+      origin,
+      credentialKey,
+      randomBytes(32).toString('hex'),
+    );
+    const outside = vi.spyOn(rotated, 'transport');
+    const later = new TokenStore(local.database, new SocialClients([rotated]));
+    const ticket = await later.get(scope, account.id);
+    await expect(later.get(scope, account.id, ticket)).rejects.toThrow();
+    expect(outside).not.toHaveBeenCalled();
+    expect(
+      (
+        await app.inject({ url: '/v1/accounts/' + account.id, headers: auth })
+      ).json().status,
+    ).toBe('reconnect_required');
   } finally {
     await app.close();
   }

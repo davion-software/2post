@@ -64,6 +64,22 @@ export class WorkerService implements OnModuleDestroy {
         this.purgeRun = undefined;
       });
   }
+  private nextRenewal = 0;
+  private renewalRun?: Promise<void>;
+  // Fuera del ciclo del planificador: una red lenta no debe retrasar los envíos.
+  private renew() {
+    if (!this.clients.networks.length) return;
+    if (this.renewalRun || Date.now() < this.nextRenewal) return;
+    this.nextRenewal = Date.now() + 3600000;
+    const report = (error: unknown) =>
+      this.logger.failure('Credential refresh failure', error);
+    this.renewalRun = new TokenStore(this.database, this.clients)
+      .keepAlive(report, this.closing.signal)
+      .catch(report)
+      .finally(() => {
+        this.renewalRun = undefined;
+      });
+  }
   private nextReport = 0;
   private reportRun?: Promise<void>;
   private observe() {
@@ -182,6 +198,7 @@ export class WorkerService implements OnModuleDestroy {
     const tick = () => {
       this.observe();
       this.purge();
+      this.renew();
       if (hooks) this.deliver(hooks);
       if (!this.running)
         this.running = this.watch
@@ -242,6 +259,8 @@ export class WorkerService implements OnModuleDestroy {
       ...this.webhookRuns,
       this.reportRun,
       this.purgeRun,
+      // Cortar una renovación a medias obligaría a reconectar la cuenta.
+      this.renewalRun,
       this.boss?.stop({ graceful: true, timeout: 35000 }),
     ]);
   }

@@ -122,6 +122,7 @@ it('C1 exige origen HTTPS canónico y activación separada para Bluesky en produ
   const live = {
     ...hosted,
     BLUESKY_ENABLED: 'true',
+    BLUESKY_CLIENT_KEY: 'c'.repeat(64),
     SOCIAL_CREDENTIAL_KEY: 'b'.repeat(64),
     TWOPOST_STAGE: 'production',
   };
@@ -148,6 +149,9 @@ it('C1 exige origen HTTPS canónico y activación separada para Bluesky en produ
     { NODE_ENV: 'test' },
     { SOCIAL_CREDENTIAL_KEY: undefined },
     { SOCIAL_CREDENTIAL_KEY: hosted.API_KEY_PEPPER },
+    { BLUESKY_CLIENT_KEY: undefined },
+    { BLUESKY_CLIENT_KEY: 'b'.repeat(64) },
+    { BLUESKY_CLIENT_KEY: 'x' },
     { BLUESKY_ENABLED: '1' },
     { BLUESKY_PILOT_ORIGIN: 'http://127.0.0.1:3000' },
   ])
