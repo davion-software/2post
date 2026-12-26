@@ -316,11 +316,11 @@ Campos: `workspace_id`, `environment`, `network`, `subscription_cycle_id uuid`, 
 
 PK `(workspace_id,environment,network,subscription_cycle_id)`. FK al workspace y referencia al ciclo de la suscripción que financia la asignación, conservada para liquidaciones tardías. En live se usa network=x para el límite de seguridad de X y network=non_x para la cuota compartida de LinkedIn y Bluesky. non_x es una categoría de cuota, nunca un valor permitido en social_accounts.network o publications.network. Reservar al aceptar en la transacción de creación de Publications. El envío al proveedor no incrementa `consumed_count`. En el período original, mover una unidad de `reserved_count` a `consumed_count` al confirmar `published`. Restar solo de `reserved_count` ante cancelación, vencimiento o fallo definitivo de todas las generaciones sin publicación. Conservar la reserva mientras el resultado sea incierto. Los contadores son no negativos y una reducción de límite no borra compromisos.
 
-### 8.8 `deletion_requests`
+### 8.8 `erasures`
 
-Campos: `id`, `workspace_id uuid`, `scope text`, `resource_type text?`, `resource_id uuid?`, `requested_by text`, `reason text?`, `status text`, `requested_at timestamptz`, `completed_at timestamptz?`, `summary jsonb`.
+La [migración 0024](../db/migrations/0024_erasures.sql) registra `id`, `workspace_id`, `scope`, `resource_id`, `reference`, `status`, `summary`, `created_at`, `updated_at`, `version` y `completed_at`. La pareja `(scope, resource_id)` es única. El comprobante no depende de una FK al espacio.
 
-Estados `pending|waiting_outcome|completed|failed`. Registro mínimo sin contenido, sin FK al workspace para sobrevivir a su borrado. Permite reaplicar los borrados tras un restore antes de habilitar workers. summary cuenta los recursos borrados y avisa de las publicaciones externas que no se borran.
+Los estados son `waiting_outcome` y `completed`. Solo el segundo tiene fecha de finalización. El resumen contiene cantidades, versión del recurso, rol del operador y aceptación de pérdida de evidencia. La referencia identifica el expediente externo. Los errores revierten la transacción. El [ADR 0028](adr/0028-borrado-a-solicitud.md) explica el tratamiento de las referencias históricas y la restauración.
 
 ### 8.9 Suscripción y asignaciones
 

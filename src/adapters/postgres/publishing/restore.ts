@@ -115,6 +115,14 @@ async function release(
     )
     .limit(1);
   if (pending.length) throw Error('restore_unresolved');
+  // Un espacio abarca ambos entornos. Los recursos individuales solo bloquean el suyo.
+  const erasing =
+    await tx.execute(sql`select 1 from erasures e where e.status='waiting_outcome'
+    and (e.scope='workspace'
+      or e.scope='post' and exists(select 1 from posts where id=e.resource_id and environment=${cmd.environment})
+      or e.scope='account' and exists(select 1 from social_accounts where id=e.resource_id and environment=${cmd.environment})
+      or e.scope='media' and exists(select 1 from media_assets where id=e.resource_id and environment=${cmd.environment})) limit 1`);
+  if (erasing.rowCount) throw Error('restore_unresolved');
   const now = await clock(tx);
   const [row] = await tx
     .update(recoveries)

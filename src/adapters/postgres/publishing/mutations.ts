@@ -125,6 +125,8 @@ async function build(
     a.id,
   );
   const old = storedSnapshot.parse(p.snapshot);
+  if (old.erased === true || p.errorCode === 'evidence_erased')
+    fail('publication_not_retryable', 409);
   const snapshot: Snapshot = {
     ...old,
     ...authority,

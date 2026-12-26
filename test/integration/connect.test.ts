@@ -13,6 +13,7 @@ import {
   webhookTransport,
   collectImages,
   operateTransfer,
+  operateErasure,
   recordCommercial,
   commercialCommand,
 } from '../helpers/compiled.js';
@@ -2984,4 +2985,188 @@ it('C1 valida el gateway, los metadatos y el callback HTTPS de Bluesky sin expon
   } finally {
     await app.close();
   }
+});
+
+it('el borrado de cuenta purga el consentimiento cifrado y permite conectar la misma identidad con otro ID', async () => {
+  const { scope, accountId, key, brandId, calls } = await live();
+  const target = { scope: 'account' as const, id: accountId };
+  const preview = await operateErasure(local.database, {
+    ...target,
+    operation: 'planErasure',
+  });
+  if (!('confirmation' in preview)) throw Error('missing plan');
+  await operateErasure(local.database, {
+    ...target,
+    operation: 'erase',
+    confirmation: preview.confirmation,
+    reference: randomUUID(),
+    acceptUnknown: false,
+  });
+  const db = local.database.db;
+  expect(
+    (
+      await db.execute(
+        sql`select id from social_credentials where social_account_id=${accountId}`,
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(
+    (
+      await db.execute(
+        sql`select id from connect_sessions where social_account_id=${accountId}`,
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(
+    (
+      await db.execute(
+        sql`select active_accounts from subscription_allocations where workspace_id=${scope.workspaceId}`,
+      )
+    ).rows[0],
+  ).toMatchObject({ active_accounts: 0 });
+  const reconnect = await link(key, brandId);
+  await reconnect.confirm();
+  await reconnect.callback(
+    pilotOrigin +
+      '/connect/callback?code=sample&iss=' +
+      encodeURIComponent(issuer) +
+      '&state=' +
+      calls.state,
+  );
+  const next = (await reconnect.status()).json();
+  expect(next.accountId).toBeTruthy();
+  expect(next.accountId).not.toBe(accountId);
+});
+
+it('vacía el espacio live con una entrega pendiente y conserva el pago y el consumo confirmado', async () => {
+  const d = await liveJob(true);
+  const { workspaceId, subscriptionId } = d.owner;
+  const commercial = (body: object) =>
+    recordCommercial(
+      local.database,
+      commercialCommand.parse({ ...body, reference: randomUUID() }),
+    );
+  await commercial({ operation: 'fundWelcome', amountCents: 1000 });
+  await commercial({ operation: 'reserveWelcome', subscriptionId });
+  await commercial({
+    operation: 'payment',
+    subscriptionId,
+    mode: 'activate',
+    plan: 'Builder',
+    amountCents: 900,
+    distribution: [
+      {
+        workspaceId,
+        accounts: 5,
+        publications: 300,
+        storageBytes: 10 * 1024 ** 3,
+        bonusMicros: 0,
+      },
+    ],
+  });
+  const resolver = vi
+    .spyOn(webhookTransport, 'resolve')
+    .mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+  const hook = await create(d.key, 'webhook-endpoints', {
+    brandId: d.brandId,
+    url: 'https://receiver.example.org/private',
+    events: ['publication.published'],
+  }).finally(() => resolver.mockRestore());
+  const published = await d.enqueue();
+  await published.run();
+  expect((await published.detail()).status).toBe('published');
+  const queued = await d.enqueue();
+  const db = local.database.db;
+  const payments = async () =>
+    (
+      await db.execute(
+        sql`select * from commercial_ledger where subscription_id=${subscriptionId} order by id`,
+      )
+    ).rows;
+  const before = await payments();
+  expect(before.length).toBeGreaterThan(0);
+  const target = { scope: 'workspace' as const, id: workspaceId };
+  const preview = await operateErasure(local.database, {
+    ...target,
+    operation: 'planErasure',
+  });
+  if (!('confirmation' in preview)) throw Error('missing plan');
+  expect(preview.found).toMatchObject({
+    images: 1,
+    stillOnNetworks: 1,
+    toCancel: 1,
+    webhooks: 1,
+  });
+  await operateErasure(local.database, {
+    ...target,
+    operation: 'erase',
+    reference: randomUUID(),
+    confirmation: preview.confirmation,
+    acceptUnknown: false,
+  });
+  await queued.run();
+  expect(d.calls.creates).toBe(1);
+  expect(
+    (
+      await db.execute(
+        sql`select status,url,secret_ciphertext from webhook_endpoints where id=${hook.id}`,
+      )
+    ).rows[0],
+  ).toEqual({
+    status: 'revoked',
+    url: 'https://erased.invalid/',
+    secret_ciphertext: null,
+  });
+  expect(
+    (
+      await db.execute(
+        sql`select id from webhook_deliveries where workspace_id=${workspaceId}`,
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(
+    (
+      await db.execute(
+        sql`select used,reserved,active_accounts,occupied_bytes::int from subscription_allocations where workspace_id=${workspaceId}`,
+      )
+    ).rows[0],
+  ).toEqual({ used: 1, reserved: 0, active_accounts: 0, occupied_bytes: 0 });
+  expect(await payments()).toEqual(before);
+});
+
+it('una transferencia abierta impide el borrado y la copia entregada queda en el espacio de destino', async () => {
+  const origin = await liveJob(true);
+  const destination = await fixture('live');
+  const transfer = await proposeBrand(origin, destination);
+  const target = { scope: 'workspace' as const, id: origin.owner.workspaceId };
+  const preview = await operateErasure(local.database, {
+    ...target,
+    operation: 'planErasure',
+  });
+  if (!('confirmation' in preview)) throw Error('missing plan');
+  const erase = (confirmation: string) =>
+    operateErasure(local.database, {
+      ...target,
+      operation: 'erase',
+      confirmation,
+      reference: randomUUID(),
+      acceptUnknown: false,
+    });
+  await expect(erase(preview.confirmation)).rejects.toMatchObject({
+    code: 'erasure_transfer_open',
+  });
+  expect((await transfer.accept()).json().status).toBe('accepted');
+  await transfer.prepare();
+  await transfer.complete();
+  const next = await operateErasure(local.database, {
+    ...target,
+    operation: 'planErasure',
+  });
+  if (!('confirmation' in next)) throw Error('missing plan');
+  await erase(next.confirmation);
+  expect(await brandStatus(transfer.destinationId)).toBe('active');
+  const copies = await local.database.db.execute(
+    sql`select id from media_assets where brand_id=${transfer.destinationId} and status='ready' and payload is not null`,
+  );
+  expect(copies.rowCount).toBe(1);
 });

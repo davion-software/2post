@@ -36,6 +36,7 @@ import { change } from './session.js';
 import {
   attribution,
   locked,
+  pendingErasure,
   history,
   invalidateChanges,
   transition,
@@ -149,6 +150,10 @@ async function claimAccount(
     checked.data.network !== p.network
   ) {
     await closeUnsent(tx, p, now, 'failed', 'invalid_snapshot', sent > 0);
+    return;
+  }
+  if (await pendingErasure(tx, p.postId, [checked.data])) {
+    await closeUnsent(tx, p, now, 'failed', 'erasure_pending', sent > 0);
     return;
   }
   const { image, content } = checked.data;
@@ -620,7 +625,9 @@ async function lateEvidence(
       ),
     );
   if (known) return;
-  await record(tx, p, 'late_evidence', { externalId }, a);
+  // Se concilia el consumo incluso si el titular ya renunció a la evidencia.
+  const erased = (p.snapshot as { erased?: boolean }).erased;
+  await record(tx, p, 'late_evidence', erased ? {} : { externalId }, a);
   if (p.generation === a.generation && p.status === 'unknown') {
     const row = await transition(tx, p, now, {
       status: 'published',

@@ -169,6 +169,13 @@
       "when": 1798147178078,
       "tag": "0023_access_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798164420134,
+      "tag": "0024_erasures",
+      "breakpoints": true
     }
   ]
 }

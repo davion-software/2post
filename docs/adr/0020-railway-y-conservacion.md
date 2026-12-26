@@ -28,4 +28,4 @@ El worker aplica cada hora los plazos de [RET-01](../PRD.md) en lotes cortos. Ca
 
 - El historial de una publicación terminal se borra a los 180 días. Se conserva si tiene un resultado incierto sin resolver o un incidente sin confirmar.
 - Un evento del feed se borra a los 30 días. Si tiene una entrega de webhook, la fila permanece hasta que venza el historial de esa entrega, a los 180 días. La API deja de mostrarlo a los 30.
-- Queda pendiente borrar el texto de los posts a los 90 días y el borrado a solicitud del titular.
+- Queda pendiente borrar automáticamente el texto de los posts a los 90 días. El [ADR 0028](0028-borrado-a-solicitud.md) cubre el borrado a solicitud del titular.

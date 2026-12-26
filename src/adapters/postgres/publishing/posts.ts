@@ -40,6 +40,7 @@ export type Post = typeof posts.$inferSelect;
 type Publication = typeof publications.$inferSelect;
 export const visibleBrands = (s: Session) => s.brands.map((b) => b.id);
 export function publishedView(row: Publication) {
+  const original = (row.snapshot as { publishedAt?: string }).publishedAt;
   return {
     ...row,
     attempts: [],
@@ -51,8 +52,13 @@ export function publishedView(row: Publication) {
     }),
     reconciliation:
       row.status === 'unknown' ? { status: reconciliation } : null,
-    // Un envío publicado es definitivo: su último cambio es la confirmación.
-    publishedAt: row.status === 'published' ? row.updatedAt : null,
+    // El borrado posterior de contenido conserva la hora de confirmación.
+    publishedAt:
+      row.status === 'published'
+        ? original
+          ? new Date(original)
+          : row.updatedAt
+        : null,
     recommendedAction:
       row.status === 'unknown' ? 'verify_account_before_retry' : null,
   };

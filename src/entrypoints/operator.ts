@@ -6,7 +6,12 @@ import {
   restoreCommand,
   operateRestore,
 } from '../adapters/postgres/publishing/restore.js';
+import {
+  erasureCommand,
+  operateErasure,
+} from '../adapters/postgres/publishing/erasure.js';
 import { PublishingError } from '../modules/publishing/publishing.contracts.js';
+import { errorMessage } from '../modules/publishing/errors.contracts.js';
 import { operateReviewer } from '../adapters/postgres/publishing/webauthn.js';
 import { reviewerCommand } from '../modules/publishing/review.contracts.js';
 import {
@@ -59,6 +64,13 @@ async function main() {
       );
       return;
     }
+    const erasure = erasureCommand.safeParse(input);
+    if (erasure.success) {
+      process.stdout.write(
+        JSON.stringify(await operateErasure(database, erasure.data)) + '\n',
+      );
+      return;
+    }
     const report = reliabilityCommand.safeParse(input);
     if (report.success) {
       process.stdout.write(
@@ -93,9 +105,17 @@ async function main() {
 void main().catch((error: unknown) => {
   if (
     error instanceof PublishingError &&
-    error.code === 'transfer_identity_conflict'
+    (error.code === 'transfer_identity_conflict' ||
+      error.code.startsWith('erasure_'))
   ) {
-    console.error(JSON.stringify({ code: error.code }));
+    console.error(
+      JSON.stringify({
+        code: error.code,
+        ...(error.code.startsWith('erasure_')
+          ? { message: errorMessage(error.code) }
+          : {}),
+      }),
+    );
     process.exitCode = 1;
     return;
   }

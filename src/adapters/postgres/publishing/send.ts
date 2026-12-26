@@ -26,7 +26,7 @@ import {
 } from '../../../modules/publishing/domain/plan.js';
 import { applyLiveCost } from '../../../modules/publishing/domain/gateway.js';
 import { reserve } from './usage.js';
-import { record } from './delivery.js';
+import { pendingErasure, record } from './delivery.js';
 import { policy } from './accounts.js';
 import { save, loadPost, active, publishedView } from './posts.js';
 import {
@@ -89,6 +89,8 @@ export async function evaluate(
   return view;
 }
 export async function checkHistory(s: Session, intent: Intent) {
+  if (await pendingErasure(s.tx, intent.postId, intent.targets))
+    fail('erasure_pending', 409);
   const rows = await s.tx
     .select({
       id: publications.id,

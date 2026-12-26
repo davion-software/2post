@@ -18,6 +18,28 @@ export const scope = (p: Delivery) => ({
   publicationId: p.id,
 });
 
+// Una solicitud puede estar esperando la respuesta de la red.
+export async function pendingErasure(
+  tx: Tx,
+  postId: string,
+  targets: {
+    accountId: string;
+    image?: { mediaId: string };
+    imageSource?: { mediaId: string };
+  }[],
+) {
+  const accounts = targets.map((t) => t.accountId);
+  const photos = targets.flatMap((t) =>
+    [t.image, t.imageSource].flatMap((i) => (i ? [i.mediaId] : [])),
+  );
+  const matches =
+    await tx.execute(sql`select 1 from erasures where status='waiting_outcome'
+    and (scope='workspace' and resource_id=(select workspace_id from posts where id=${postId})
+      or scope='post' and resource_id=${postId}
+      or scope='account' and resource_id=any(${sql.param(accounts)}::uuid[])
+      or scope='media' and resource_id=any(${sql.param(photos)}::uuid[])) limit 1`);
+  return !!matches.rowCount;
+}
 export async function locked(
   tx: Tx,
   id: string,

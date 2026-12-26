@@ -152,7 +152,11 @@ export async function publicationEvent(
     p,
     'publication.' + p.status,
     object,
-    p.cancelReason === 'brand_transferred' ? { type: 'operator' } : by(s),
+    p.cancelReason === 'brand_transferred' ||
+      p.cancelReason === 'data_erased' ||
+      p.errorCode === 'evidence_erased'
+      ? { type: 'operator' }
+      : by(s),
     p.accountId,
   );
 }

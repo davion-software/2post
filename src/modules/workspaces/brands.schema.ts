@@ -42,7 +42,7 @@ export const brands = pgTable(
       .where(sql`status in ('active','frozen')`),
     check(
       'brand_valid',
-      sql`environment in ('test','live') and status in ('active','frozen','staging','transferred') and length(btrim(name))>0 and version>0`,
+      sql`environment in ('test','live') and status in ('active','frozen','staging','transferred','erased') and length(btrim(name))>0 and version>0`,
     ),
     index('brand_list').on(t.workspaceId, t.environment, t.createdAt, t.id),
   ],

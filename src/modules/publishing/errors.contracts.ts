@@ -163,6 +163,16 @@ export const errorMessages: Record<string, string> = {
     'No se sabe si la red publicó. Comprueba la cuenta antes de reintentar.',
   restore_uncertain:
     'Una recuperación dejó el resultado incierto. Comprueba la cuenta antes de reintentar.',
+  evidence_erased:
+    'Se borraron los datos antes de confirmar si la red había publicado.',
+  erasure_pending: 'Hay un borrado en curso para este destino.',
+  erasure_not_found: 'No existe ese elemento o ya se borró.',
+  erasure_changed:
+    'Los datos cambiaron desde la vista previa. Repite planErasure y confirma el nuevo resumen.',
+  erasure_unresolved:
+    'Hay envíos sin resultado confirmado. Resuélvelos o repite con acceptUnknown: true.',
+  erasure_transfer_open:
+    'Hay una transferencia de marca abierta. Complétala o cancélala antes.',
   resolved_not_published: 'Se confirmó manualmente que no se publicó.',
   schedule_missed: 'El envío venció fuera del margen permitido y no se hizo.',
   credential_changed: 'La autorización de la cuenta cambió durante el envío.',

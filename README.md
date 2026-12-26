@@ -22,6 +22,8 @@ La [migración 0014](db/migrations/0014_editorial_cursors.sql) añade cinco índ
 
 [P8](docs/references/P8.md) está en curso. El operador consulta la fiabilidad por entorno y red. El worker informa cada minuto y bloquea la creación social en un entorno en recuperación. Las pruebas de carga y restauración se ejecutan por separado con `pnpm verify:p8:load` y `pnpm verify:p8:restore`. El piloto sigue cerrado al público.
 
+La migración [0024](db/migrations/0024_erasures.sql) habilita el [borrado a solicitud del titular](docs/references/P8.md#borrar-datos-a-solicitud-del-titular). El operador revisa el alcance y confirma por separado. Conserva los comprobantes fuera de la base para reaplicar los borrados tras una restauración.
+
 ## Ensayo en Railway
 
 [C2.3](docs/references/C2.3.md) explica cómo desplegar PostgreSQL privado, el migrador, el worker y la API en Railway Hobby con datos sintéticos. La [infraestructura como código](.railway/railway.ts) está aplicada en el entorno `staging`. Para ensayarlo en Docker sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.

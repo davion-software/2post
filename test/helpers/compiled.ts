@@ -114,3 +114,6 @@ export const { imageSource } = requireCompiled(
 export const { operateReviewer } = requireCompiled(
   '../../dist/adapters/postgres/publishing/webauthn.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/webauthn.js');
+export const { operateErasure, erasureCommand } = requireCompiled(
+  '../../dist/adapters/postgres/publishing/erasure.js',
+) as typeof import('../../dist/adapters/postgres/publishing/erasure.js');

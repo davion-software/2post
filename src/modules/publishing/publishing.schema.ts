@@ -1014,3 +1014,25 @@ export const recoveries = pgTable(
     ),
   ],
 );
+// Sin claves foráneas ni contenido: demuestra qué se borró y cuándo.
+export const erasures = pgTable(
+  'erasures',
+  {
+    ...recordFields(),
+    scope: text('scope').notNull(),
+    resourceId: uuid('resource_id').notNull(),
+    workspaceId: uuid('workspace_id').notNull(),
+    // Número de la solicitud del titular. No admite datos personales.
+    reference: text('reference').notNull(),
+    status: text('status').notNull(),
+    summary: jsonb('summary').notNull(),
+    completedAt: date('completed_at'),
+  },
+  (t) => [
+    unique('erasure_target').on(t.scope, t.resourceId),
+    check(
+      'erasure_state',
+      sql`scope in ('workspace','post','media','account') and status in ('waiting_outcome','completed') and (status='completed')=(completed_at is not null) and reference ~ '^[A-Za-z0-9._-]{1,64}$' and version>0`,
+    ),
+  ],
+);

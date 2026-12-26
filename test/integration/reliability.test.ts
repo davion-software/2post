@@ -704,3 +704,77 @@ it('aísla reintentos y programadas hasta el instante exacto de parada', async (
     await local.close();
   }
 });
+
+it.skipIf(process.env.P8_RESTORE !== '1')(
+  'reaplica el borrado posterior a la copia con el operador antes de liberar la restauración',
+  async () => {
+    const local = await pilot();
+    try {
+      const { owner } = await fixture(local);
+      const target = { scope: 'workspace', id: owner.workspaceId };
+      const reference = randomUUID();
+      function erase(url: string) {
+        const preview = operate(
+          local,
+          { ...target, operation: 'planErasure' },
+          url,
+        );
+        expect(preview.status, preview.stderr).toBe(0);
+        const { confirmation } = JSON.parse(preview.stdout);
+        const result = operate(
+          local,
+          { ...target, operation: 'erase', confirmation, reference },
+          url,
+        );
+        expect(result.status, result.stderr).toBe(0);
+        expect(JSON.parse(result.stdout)).toMatchObject({
+          status: 'completed',
+          externalPublicationsKept: true,
+        });
+      }
+      const recoveryPoint = new Date().toISOString();
+      await restoreCopy(local, async (url) => {
+        erase(local.url);
+        const session = { id: randomUUID(), environment: 'test' };
+        const prepared = operate(
+          local,
+          {
+            operation: 'prepareRestore',
+            ...session,
+            recoveryPoint,
+            stoppedAt: new Date().toISOString(),
+          },
+          url,
+        );
+        expect(prepared.status, prepared.stderr).toBe(0);
+        erase(url);
+        const released = operate(
+          local,
+          { operation: 'releaseRestore', ...session, reviewId: randomUUID() },
+          url,
+        );
+        expect(released.status, released.stderr).toBe(0);
+        const copy = new Pool({ connectionString: url, max: 1 });
+        try {
+          const row = await copy.query(
+            'select status,reference from erasures where resource_id=$1',
+            [owner.workspaceId],
+          );
+          expect(row.rows).toEqual([{ status: 'completed', reference }]);
+          expect(
+            (
+              await copy.query(
+                'select id from api_keys where revoked_at is null',
+              )
+            ).rowCount,
+          ).toBe(0);
+        } finally {
+          await copy.end();
+        }
+      });
+    } finally {
+      await local.close();
+    }
+  },
+  60000,
+);
