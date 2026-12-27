@@ -1,0 +1,829 @@
+{
+  "info": {
+    "name": "2post · Integración REST v1 en test",
+    "description": "Ejecuta las carpetas en orden con el entorno local. Usa credenciales de demostración. El consentimiento de la segunda carpeta se completa fuera de Postman. Conserva las variables al finalizar la ejecución.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const env = pm.environment;",
+          "const local = pm.variables;",
+          "const root = env.get('baseUrl') || '';",
+          "const role = pm.info.requestName.startsWith('SaaS') ? 'integrationKey' : 'apiKey';",
+          "const key = env.get(role) || '';",
+          "const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;",
+          "const context = pm.request.url.getPath() === '/v1/me';",
+          "function stop(reason) {",
+          "  pm.execution.setNextRequest(null);",
+          "  pm.test(reason, () => pm.expect.fail(reason));",
+          "  pm.execution.skipRequest();",
+          "}",
+          "if (!/^(?:https:\\/\\/[a-z0-9.-]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1))(?::\\d{1,5})?$/i.test(root))",
+          "  stop('Configura baseUrl sin ruta ni barra final. HTTP solo se admite en local.');",
+          "if (!/^2p_test_[A-Za-z0-9_-]+$/.test(key)) stop('Se requiere una clave de test en ' + role);",
+          "if (context) {",
+          "  local.unset('verified');",
+          "} else if (local.get('verified') !== role + '@' + root) {",
+          "  stop('Ejecuta la carpeta completa desde la consulta de contexto.');",
+          "}",
+          "local.set('origin', root);",
+          "pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + key });",
+          "if (!context) pm.request.headers.upsert({ key: 'X-Workspace-Id', value: local.get('space') });",
+          "if (pm.request.url.getPath() === '/v1/publish') {",
+          "  if (!local.get('validated')) stop('Primero valida la publicación de prueba.');",
+          "  if (!env.get('intentId')) env.set('intentId', local.replaceIn('{{$guid}}'));",
+          "  if (!uuid.test(env.get('intentId'))) stop('Usa un UUID para intentId.');",
+          "  pm.request.headers.upsert({ key: 'Idempotency-Key', value: env.get('intentId') });",
+          "}",
+          "if (pm.request.url.getPath().startsWith('/v1/connect-sessions/')) {",
+          "  if (!uuid.test(env.get('sessionId')) || env.get('sessionWorkspaceId') !== local.get('space') || env.get('sessionBrandId') !== local.get('brand'))",
+          "    stop('Recupera la sesión de este cliente y esta marca en el mismo entorno.');",
+          "  local.set('session', env.get('sessionId'));",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 429) {",
+          "  pm.execution.setNextRequest(null);",
+          "  pm.test('Se alcanzó el límite. Respeta Retry-After antes de repetir.', () => {",
+          "    const error = pm.response.json().error;",
+          "    pm.expect(error.code).to.eql('rate_limited');",
+          "    pm.expect(error.requestId).to.be.a('string').and.not.empty;",
+          "    pm.expect(error.retryable).to.eql(true);",
+          "    pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.above(0);",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Publicar desde el backend",
+      "description": "Usa apiKey de la invitación demo. Prueba paginación, validación, publicación idempotente y control de versiones.",
+      "item": [
+        {
+          "name": "Backend 01 · Verificar el entorno",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/me",
+            "description": "Comprueba el entorno y los permisos de la invitación antes de continuar."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 01 · Verificar el entorno · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.environment).to.equal('test');",
+                  "      const spaces = data.workspaces.filter(w => !env.get('workspaceId') || w.id === env.get('workspaceId'));",
+                  "      pm.expect(spaces, 'Selecciona un único workspaceId autorizado').to.have.lengthOf(1);",
+                  "      const space = spaces[0];",
+                  "      const brands = [...new Set(space.permissions.filter(p => p.action === 'publish' && p.brandId).map(p => p.brandId))];",
+                  "      const allowed = brands.filter(id => !env.get('brandId') || id === env.get('brandId'));",
+                  "      pm.expect(allowed, 'Selecciona un único brandId autorizado').to.have.lengthOf(1);",
+                  "      local.set('space', space.id);",
+                  "      local.set('brand', allowed[0]);",
+                  "      local.set('verified', 'apiKey@' + env.get('baseUrl'));",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 02 · Listar cuentas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/accounts?brandId={{brand}}&limit=1",
+            "description": "Lee una cuenta de la marca demo. Guarda el cursor para la segunda página."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 02 · Listar cuentas · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.data).to.have.lengthOf(1);",
+                  "      pm.expect(data.data[0].brandId).to.equal(local.get('brand'));",
+                  "      pm.expect(data.nextCursor).to.be.a('string').and.not.empty;",
+                  "      local.set('firstId', data.data[0].id);",
+                  "      local.set('cursor', encodeURIComponent(data.nextCursor));",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 03 · Avanzar una página",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/accounts?brandId={{brand}}&limit=1&cursor={{cursor}}",
+            "description": "Conserva los mismos filtros y reutiliza el cursor opaco."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 03 · Avanzar una página · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.data).to.have.lengthOf(1);",
+                  "      pm.expect(data.data[0].id).not.to.equal(local.get('firstId'));",
+                  "      pm.expect(data.data[0].brandId).to.equal(local.get('brand'));",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 04 · Validar el envío",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{origin}}/v1/publish/validate",
+            "description": "La marca de demostración debe permitir el envío directo simulado sin consumo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brandId\": \"{{brand}}\",\n  \"content\": {\n    \"text\": \"Mi primera publicación desde Postman\"\n  },\n  \"targets\": [\n    {\n      \"network\": \"bluesky\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 04 · Validar el envío · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.decision).to.equal('direct');",
+                  "      pm.expect(data.includedUnitsTotal).to.equal(0);",
+                  "      local.set('validated', true);",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 05 · Publicar en test",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{origin}}/v1/publish",
+            "description": "Guarda intentId en el entorno local y conserva el mismo contenido para recuperar una respuesta perdida.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brandId\": \"{{brand}}\",\n  \"content\": {\n    \"text\": \"Mi primera publicación desde Postman\"\n  },\n  \"targets\": [\n    {\n      \"network\": \"bluesky\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 05 · Publicar en test · HTTP 202', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(202);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.publications).to.have.lengthOf(1);",
+                  "      pm.expect(data.publications[0].id).to.be.a('string').and.not.empty;",
+                  "      local.set('publicationId', data.publications[0].id);",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 06 · Recuperar el mismo envío",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{origin}}/v1/publish",
+            "description": "Repite la intención anterior con los mismos bytes y la misma clave.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brandId\": \"{{brand}}\",\n  \"content\": {\n    \"text\": \"Mi primera publicación desde Postman\"\n  },\n  \"targets\": [\n    {\n      \"network\": \"bluesky\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 06 · Recuperar el mismo envío · HTTP 202', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(202);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.publications).to.have.lengthOf(1);",
+                  "      pm.expect(data.publications[0].id).to.equal(local.get('publicationId'));",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 07 · Consultar el resultado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/publications/{{publicationId}}",
+            "description": "El worker puede seguir procesando. Consulta el ID si necesitas confirmar el resultado final."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 07 · Consultar el resultado · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.id).to.equal(local.get('publicationId'));",
+                  "      pm.expect(data.status).to.be.oneOf(['queued', 'publishing', 'published', 'retry_scheduled']);",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 08 · Crear un borrador",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{origin}}/v1/posts",
+            "description": "Crea un borrador de prueba independiente para ensayar la edición.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brandId\": \"{{brand}}\",\n  \"content\": {\n    \"text\": \"Borrador de prueba\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 08 · Crear un borrador · HTTP 201', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(201);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.id).to.be.a('string').and.not.empty;",
+                  "      local.set('postId', data.id);",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 09 · Leer su versión",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/posts/{{postId}}",
+            "description": "Captura la etiqueta de la versión actual."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 09 · Leer su versión · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.id).to.equal(local.get('postId'));",
+                  "      const tag = pm.response.headers.get('ETag');",
+                  "      pm.expect(tag).to.be.a('string').and.not.empty;",
+                  "      local.set('etag', tag);",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 10 · Editar el borrador",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{origin}}/v1/posts/{{postId}}",
+            "description": "Envía la versión leída en If-Match.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": {\n    \"text\": \"Borrador editado\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 10 · Editar el borrador · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.id).to.equal(local.get('postId'));",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Backend 11 · Detectar un conflicto",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "{{etag}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{origin}}/v1/posts/{{postId}}",
+            "description": "La versión antigua debe producir un 412. En tu aplicación vuelve a leer antes de editar.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": {\n    \"text\": \"Versión desactualizada\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('Backend 11 · Detectar un conflicto · HTTP 412', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(412);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.error.code).to.equal('precondition_failed');",
+                  "      pm.expect(data.error.retryable).to.equal(false);",
+                  "      pm.expect(data.error.requestId).to.be.a('string').and.not.empty;",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Conectar un cliente SaaS",
+      "description": "Usa integrationKey. Guarda las variables del entorno local y abre el enlace de la respuesta en tu navegador.",
+      "item": [
+        {
+          "name": "SaaS 01 · Verificar la integración",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/me",
+            "description": "Comprueba el entorno y los permisos de la invitación antes de continuar."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('SaaS 01 · Verificar la integración · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.environment).to.equal('test');",
+                  "      const spaces = data.workspaces.filter(w => !env.get('workspaceId') || w.id === env.get('workspaceId'));",
+                  "      pm.expect(spaces, 'Selecciona un único workspaceId autorizado').to.have.lengthOf(1);",
+                  "      const space = spaces[0];",
+                  "      const brands = [...new Set(space.permissions.filter(p => p.action === 'accounts:manage' && p.brandId).map(p => p.brandId))];",
+                  "      const allowed = brands.filter(id => !env.get('brandId') || id === env.get('brandId'));",
+                  "      pm.expect(allowed, 'Selecciona un único brandId autorizado').to.have.lengthOf(1);",
+                  "      local.set('space', space.id);",
+                  "      local.set('brand', allowed[0]);",
+                  "      local.set('verified', 'integrationKey@' + env.get('baseUrl'));",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SaaS 02 · Solicitar consentimiento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{origin}}/v1/accounts/connect",
+            "description": "Abre connectUrl desde la respuesta en tu navegador. Tras autorizar, ejecuta la tercera carpeta con el mismo entorno.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"brandId\": \"{{brand}}\",\n  \"network\": \"bluesky\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('SaaS 02 · Solicitar consentimiento · HTTP 201', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(201);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.id).to.be.a('string').and.not.empty;",
+                  "      pm.expect(typeof data.connectUrl).to.equal('string');",
+                  "      env.set('sessionId', data.id);",
+                  "      env.set('sessionWorkspaceId', local.get('space'));",
+                  "      env.set('sessionBrandId', local.get('brand'));",
+                  "      pm.execution.setNextRequest(null);",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Confirmar la conexión SaaS",
+      "description": "Tras el consentimiento vuelve al mismo entorno del cliente para comprobar la cuenta.",
+      "item": [
+        {
+          "name": "SaaS 03 · Volver a verificar la integración",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/me",
+            "description": "Comprueba el entorno y los permisos de la invitación antes de continuar."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('SaaS 03 · Volver a verificar la integración · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.environment).to.equal('test');",
+                  "      const spaces = data.workspaces.filter(w => !env.get('workspaceId') || w.id === env.get('workspaceId'));",
+                  "      pm.expect(spaces, 'Selecciona un único workspaceId autorizado').to.have.lengthOf(1);",
+                  "      const space = spaces[0];",
+                  "      const brands = [...new Set(space.permissions.filter(p => p.action === 'accounts:manage' && p.brandId).map(p => p.brandId))];",
+                  "      const allowed = brands.filter(id => !env.get('brandId') || id === env.get('brandId'));",
+                  "      pm.expect(allowed, 'Selecciona un único brandId autorizado').to.have.lengthOf(1);",
+                  "      local.set('space', space.id);",
+                  "      local.set('brand', allowed[0]);",
+                  "      local.set('verified', 'integrationKey@' + env.get('baseUrl'));",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SaaS 04 · Comprobar la sesión",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/connect-sessions/{{session}}",
+            "description": "Si sigue pendiente, autoriza y repite esta carpeta. Una sesión fallida o caducada exige un nuevo enlace."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('SaaS 04 · Comprobar la sesión · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.id).to.equal(env.get('sessionId'));",
+                  "      pm.expect(data.status, 'La sesión debe estar completada').to.equal('completed');",
+                  "      pm.expect(data.accountId).to.be.a('string').and.not.empty;",
+                  "      local.set('accountId', data.accountId);",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SaaS 05 · Verificar la cuenta vinculada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/v1/accounts/{{accountId}}",
+            "description": "Verifica la asociación antes de guardar la cuenta de tu cliente."
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code !== 429) {",
+                  "  pm.test('SaaS 05 · Verificar la cuenta vinculada · HTTP 200', () => {",
+                  "    try {",
+                  "      pm.response.to.have.status(200);",
+                  "      const data = pm.response.json();",
+                  "      const local = pm.variables;",
+                  "      const env = pm.environment;",
+                  "      pm.expect(data.id).to.equal(local.get('accountId'));",
+                  "      pm.expect(data.environment).to.equal('test');",
+                  "      pm.expect(data.workspaceId).to.equal(local.get('space'));",
+                  "      pm.expect(data.brandId).to.equal(local.get('brand'));",
+                  "      pm.expect(data.network).to.equal('bluesky');",
+                  "      pm.expect(data.status).to.equal('active');",
+                  "    } catch (error) {",
+                  "      pm.execution.setNextRequest(null);",
+                  "      throw error;",
+                  "    }",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -259,7 +259,7 @@ Observar métricas durante al menos 14 días del piloto. Las métricas móviles 
 
 Completar API-04 y E2E-36. Validar la cobertura OpenAPI de v1, importar Postman sin valores privados e instalar el paquete oficial de TypeScript en un consumidor limpio. Ejecutar en `test` los recorridos de backend y de SaaS, contrastar IDs, errores, webhooks y reintentos con las llamadas HTTP equivalentes. Verificar el registro de cambios y publicar instrucciones de migración si corresponde.
 
-Avance de API-04 y E2E-36. `pnpm sdk:verify` instala el [SDK TypeScript](../sdk/README.md) desde el paquete local y comprueba ambos recorridos en `test`, incluida la recuperación de una respuesta perdida y el aislamiento entre clientes. Quedan pendientes la distribución pública del paquete y la colección Postman con sus pruebas.
+Avance de API-04 y E2E-36. `pnpm sdk:verify` instala el [SDK TypeScript](../sdk/README.md) desde el paquete local y comprueba ambos recorridos en `test`, incluida la recuperación de una respuesta perdida y el aislamiento entre clientes. `pnpm postman:verify` importa la [colección y el entorno vacío](../postman/README.md) con Newman, contrasta respuestas con OpenAPI y comprueba los dos recorridos con consentimiento simulado. Sigue pendiente la distribución pública del SDK.
 
 Criterio de salida: X, LinkedIn y Bluesky available en live para texto e imagen, E2E completos, materiales de API-03 y API-04 entregados, objetivos medidos y un cliente MCP remoto conocido verificado. La compatibilidad de agentes personales se informa aparte. Solo entonces etiquetar MVP objetivo completo.
 

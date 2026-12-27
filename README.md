@@ -156,6 +156,8 @@ Oxlint comprueba también tipos y activa `typescript/no-floating-promises` y `ty
 
 `pnpm sdk:build` genera el [SDK TypeScript de servidor](sdk/README.md) en `dist/2post-sdk-0.1.0.tgz`. Cada compilación del backend limpia el artefacto anterior. Con PostgreSQL preparado, `pnpm sdk:verify` instala el archivo en un consumidor temporal fuera del repositorio y comprueba los recorridos de publicación y conexión SaaS en `test`. El [consumidor de ejemplo](sdk/test/consumer.mts) usa credenciales efímeras y consentimiento simulado. El paquete se distribuye localmente y sigue pendiente la publicación en un registro.
 
+La [colección de Postman](postman/README.md) incluye un entorno vacío y tres carpetas para probar publicaciones y conexiones SaaS en `test`. Con PostgreSQL preparado, `pnpm postman:verify` ejecuta las solicitudes con Newman y contrasta las respuestas con OpenAPI.
+
 `pnpm exec vp check` ejecuta las comprobaciones estáticas de Vite+. Para el flujo completo del repositorio usa `pnpm check` o `pnpm verify`. El servidor de desarrollo del backend se inicia con `pnpm dev` o `pnpm exec vp run dev`.
 
 Los comandos de Vite+ funcionan desde la terminal del contenedor o desde el entorno local. La integración con el editor es opcional.

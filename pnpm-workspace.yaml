@@ -1,6 +1,8 @@
 onlyBuiltDependencies:
   - esbuild
 catalog:
+  '@types/newman': 5.3.6
+  newman: 6.2.3
   openapi-typescript: 7.13.0
   railway: 3.22.0
   sharp: 0.35.6
