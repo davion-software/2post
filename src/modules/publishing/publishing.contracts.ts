@@ -214,7 +214,7 @@ export const endpoints = {
       events: subscriptions,
     }),
     description:
-      'Registra un receptor HTTPS. Guarda el secreto de esta respuesta.',
+      'Registra un receptor HTTPS. El secreto se muestra una vez. Repetir la misma clave devuelve 409 webhook_already_created con details.endpointId.',
   },
   list_webhooks: {
     method: 'GET',
@@ -301,7 +301,7 @@ export const endpoints = {
     }),
     status: 201,
     description:
-      'Congela la marca y presenta el inventario al titular de destino.',
+      'Congela la marca y presenta el inventario al titular de destino. Conserva operationId e Idempotency-Key al repetir la propuesta.',
   },
   get_transfer: {
     method: 'GET',

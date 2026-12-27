@@ -511,7 +511,7 @@ Las reglas siguientes describen la aceptación tras superar KEY-06 y APR. Si se 
 **IDM-01 [P]** El header `Idempotency-Key` es obligatorio en `publish`, `schedule`, `POST /v1/publish`, `retry`, `resolve`, preparación de variantes y copias de archivos, operaciones sujetas a revisión y mutaciones de solicitudes de aprobación, y opcional en el resto de POST. Sin él, `400 idempotency_key_required`.
 
 **IDM-02 [P]** Ámbito `(workspaceId, environment, key)`, retención 7 días *(propuesta fijada en TRD)*.
-- AC1: Misma clave, misma operación normalizada y mismo cuerpo: devuelve la respuesta original (mismo status y cuerpo) sin crear nada, después de comprobar autorización vigente. REST y MCP comparten este ámbito.
+- AC1: Misma clave, misma operación normalizada y mismo cuerpo: devuelve la respuesta original (mismo status y cuerpo) sin crear nada, después de comprobar autorización vigente. REST y MCP comparten este ámbito. El alta de webhook con clave devuelve el secreto una sola vez. Si se repite, devuelve `409 webhook_already_created` con el identificador del receptor en `details.endpointId`.
 - AC2: Misma clave y cuerpo distinto: `422 idempotency_key_reused`.
 - AC3: Misma clave con la primera petición aún en curso: `409 idempotency_request_in_progress`.
 - AC4: Si la transacción no confirmó ningún efecto local, un `5xx` no se guarda. Si la transacción confirmó pero se perdió la respuesta HTTP, la clave y su respuesta durable permanecen: el retry devuelve los mismos recursos.

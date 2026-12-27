@@ -33,6 +33,7 @@ import {
   event,
   hash,
   need,
+  once,
   scopeFor,
   type Session,
 } from './session.js';
@@ -182,7 +183,17 @@ export async function transferRequest(
   if (c.op === 'brand_history') return readHistory(s, c.params.brandId!, c);
   const { actor } = s.data;
   if (actor.agentId) missing();
-  if (c.op === 'propose_transfer') return propose(s, c);
+  if (c.op === 'propose_transfer') {
+    // Una propuesta congela la marca y la retira del catálogo activo.
+    // El titular puede recuperar el recibo. propose valida el origen al crear.
+    const source = {
+      workspaceId: actor.home,
+      environment: actor.environment,
+      brandId: c.body.brandId,
+    };
+    need(s, source, 'brands:manage');
+    return once(s, source, c, 201, () => propose(s, c));
+  }
   const { t, recipient } = await existingTransfer(s, c);
   if (c.op === 'get_transfer') return publicView(t);
   if (c.op === 'abort_transfer') {

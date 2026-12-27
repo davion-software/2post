@@ -241,6 +241,17 @@ function nextDelay(error: unknown, n: number, timeout: number) {
   if (delay > timeout) throw error;
   return delay;
 }
+// El recibo de una escritura dura siete días. Contar desde el primer envío
+// incluye el tiempo de transporte, la espera y una posible suspensión del proceso.
+function retryWindow(method: string) {
+  const start = Date.now();
+  const monotonic = performance.now();
+  return (error: unknown, delay = 0) => {
+    if (method === 'GET') return;
+    const elapsed = Math.max(Date.now() - start, performance.now() - monotonic);
+    if (elapsed + delay >= 7 * 86400000) throw error;
+  };
+}
 function decodeReceipt(
   operation: Operation,
   result: Awaited<ReturnType<typeof attempt>>,
@@ -310,6 +321,7 @@ export class TwoPost {
       ? this.#retries
       : 0;
     const { signal: caller } = input;
+    const checkWindow = retryWindow(route.method);
     for (let n = 0; ; n++) {
       caller?.throwIfAborted();
       const timeout = AbortSignal.timeout(this.#timeout);
@@ -321,7 +333,9 @@ export class TwoPost {
         caller?.throwIfAborted();
         if (n >= retries) throw error;
         const delay = nextDelay(error, n, this.#timeout);
+        checkWindow(error, delay);
         await sleep(delay, undefined, { signal: caller });
+        checkWindow(error);
       }
     }
   }

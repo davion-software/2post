@@ -228,6 +228,10 @@ export async function lookupReceipt(
     if (previous.fingerprint !== fingerprint) fail('idempotency_key_reused');
     for (const g of previous.permissions as Requirement[])
       need(s, scope, g.action, g.accountId);
+    if (c.op === 'create_webhook')
+      fail('webhook_already_created', 409, {
+        endpointId: (previous.response as Payload).id,
+      });
     return { digest, fingerprint, response: previous.response as Payload };
   }
   if (previous) await s.tx.delete(receipts).where(where);
@@ -250,7 +254,11 @@ export async function once(
     digest,
     fingerprint,
     operation: c.op,
-    response: JSON.parse(JSON.stringify(response)),
+    // El secreto solo viaja en la primera respuesta, nunca en el recibo.
+    response:
+      c.op === 'create_webhook'
+        ? { id: response.id }
+        : JSON.parse(JSON.stringify(response)),
     httpStatus: 'previousRemainsActive' in response ? 202 : status,
     permissions: s.requirements,
     expiresAt: new Date(+s.now + 7 * 86400000),

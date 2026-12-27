@@ -3,7 +3,7 @@
 Cliente de servidor para Node.js 24 o posterior. El paquete CommonJS incluye tipos TypeScript y usa `fetch` de Node. Instala el archivo generado por `pnpm sdk:build` desde el proyecto consumidor.
 
 ```sh
-pnpm add /ruta/a/2post/dist/2post-sdk-0.1.0.tgz
+pnpm add /ruta/a/2post/dist/2post-sdk-0.1.1.tgz
 ```
 
 Mantén las claves en el servidor. Configura `TWOPOST_ORIGIN` con el origen HTTPS de la API, sin `/v1`. Para desarrollo local se admite HTTP en loopback. Usa una clave operativa de demostración en `TWOPOST_API_KEY` y los identificadores autorizados en `TWOPOST_WORKSPACE_ID` y `TWOPOST_BRAND_ID`. El permiso se comprueba en la API para cada operación.
@@ -69,8 +69,11 @@ Usa el `operationId` de OpenAPI como primer argumento de `request`. Los tipos `O
 - Lee `status`, `requestId`, `etag` y `data` en la respuesta. Pasa `data.nextCursor` como `query.cursor` con los mismos filtros. Para editar, reenvía `etag` como `ifMatch`. Ante un 412, vuelve a leer y resuelve el conflicto.
 - Captura `TwoPostError` para consultar `status`, `code`, `details`, `requestId`, `scope`, `retryable` y `retryAfter` en segundos. Un error de transporte tiene estado 0. Conserva una rama para códigos nuevos. Evita registrar cuerpos, claves o enlaces.
 - Por defecto hay dos reintentos como máximo y 15 segundos por intento. Configura `maxRetries` entre 0 y 5 y `timeoutMs` en el constructor. Pasa `signal` por llamada para cancelar. Ante errores transitorios se repiten lecturas y escrituras con clave de idempotencia, salvo emisión de claves, altas y rotaciones de webhooks y enlaces de conexión. Se respeta `Retry-After`. Si la espera supera `timeoutMs`, el error vuelve al integrador.
+- El SDK deja de reintentar una escritura si la espera alcanzaría los siete días desde el primer envío de esa llamada o si ese plazo ya pasó al reanudarse. Devuelve el último error. Si guardas una intención para continuarla después, conserva también la fecha original. Una nueva llamada al SDK desconoce el tiempo que pasó desde la anterior. Al vencer el plazo, comprueba el resultado en la API antes de decidir si quieres enviar de nuevo.
 
 ## Webhooks
+
+Al registrar un receptor con `create_webhook`, proporciona una `idempotencyKey` estable y guarda el secreto de la primera respuesta. Si pierdes la respuesta, repite manualmente la misma petición con la misma clave dentro de los siete días. Si ya se registró, recibirás `409 webhook_already_created`. Usa `details.endpointId` para consultar el receptor y rotar el secreto. Repetir sin clave puede crear un segundo receptor.
 
 Conserva los bytes originales del cuerpo HTTP. Valida la firma antes de procesar el evento. Durante una rotación incluye ambos secretos vigentes en la lista.
 

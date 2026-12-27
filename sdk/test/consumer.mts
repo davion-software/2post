@@ -261,6 +261,21 @@ const hook = JSON.parse(process.env.WEBHOOK!) as {
 };
 const raw = Buffer.from(hook.body);
 const { signature, eventId, current, previous, now } = hook;
+for (const offset of [-300, 300]) {
+  assert.equal(
+    verifyWebhook(raw, signature, eventId, [current], now + offset * 1000).id,
+    eventId,
+  );
+}
+for (const offset of [-301, 301]) {
+  assert.throws(() =>
+    verifyWebhook(raw, signature, eventId, [current], now + offset * 1000),
+  );
+}
+assert.throws(() => verifyWebhook(raw, signature, eventId, []));
+assert.throws(() =>
+  verifyWebhook(raw, signature, eventId, [current], Number.NaN),
+);
 for (const valid of [[current], [previous], [previous, current]]) {
   const event = verifyWebhook(raw, signature, eventId, valid);
   assert.equal(event.workspaceId, workspaceId);
@@ -270,9 +285,6 @@ assert.throws(() =>
   verifyWebhook(Buffer.concat([raw, Buffer.from(' ')]), signature, eventId, [
     current,
   ]),
-);
-assert.throws(() =>
-  verifyWebhook(raw, signature, eventId, [current], now + 301000),
 );
 assert.throws(() => verifyWebhook(raw, signature, randomUUID(), [current]));
 assert.throws(() =>

@@ -401,20 +401,35 @@ export class PostgresPublishing extends Publishing {
       };
     });
   }
+  private async checkWebhookDestination(
+    ctx: RequestContext,
+    command: PublishingRequest,
+    initial: Authority,
+  ) {
+    const c = checkCommand(command);
+    if (c.op !== 'create_webhook') missing();
+    await this.database.db.transaction(async (tx) => {
+      const endpoint = endpoints.create_webhook;
+      const view = await authorizeRequest(tx, initial, c, endpoint, () =>
+        this.access(tx, ctx),
+      );
+      const s = await this.openSession(tx, view, ctx);
+      const b = scopeFor(s, c.body.brandId);
+      need(s, b, endpoint.scope);
+      // Resolver solo altas nuevas. Tras el DNS, once vuelve a comprobar
+      // la clave bajo bloqueo en la transacción que crea el receptor.
+      await lookupReceipt(s, b, c);
+    });
+    await webhookTransport.destination(c.body.url);
+  }
   async execute(ctx: RequestContext, command: PublishingInput) {
-    const { initial, receiver } = await this.database.db.transaction(
-      async (tx) => {
-        const view = await this.access(tx, ctx);
-        await rate(tx, view, ctx, command);
-        if (command.op !== 'create_webhook') return { initial: view };
-        const c = checkCommand(command);
-        if (c.op !== 'create_webhook') missing();
-        const s = await this.openSession(tx, view, ctx);
-        need(s, scopeFor(s, c.body.brandId), endpoints.create_webhook.scope);
-        return { initial: view, receiver: c.body.url };
-      },
-    );
-    if (receiver) await webhookTransport.destination(receiver);
+    const initial = await this.database.db.transaction(async (tx) => {
+      const view = await this.access(tx, ctx);
+      await rate(tx, view, ctx, command);
+      return view;
+    });
+    if (command.op === 'create_webhook')
+      await this.checkWebhookDestination(ctx, command, initial);
     if (command.op === 'import_image')
       return this.imports.run(() => this.importImage(ctx, command, initial));
     if (command.op === 'upload_image')

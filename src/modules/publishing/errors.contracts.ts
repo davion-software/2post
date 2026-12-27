@@ -138,6 +138,8 @@ export const errorMessages: Record<string, string> = {
   webhook_dns_failed: 'No se pudo resolver el dominio del receptor.',
   webhook_inactive: 'El receptor no está activo.',
   webhook_revoked: 'El receptor está revocado.',
+  webhook_already_created:
+    'El receptor ya existe. Consulta details.endpointId y rota el secreto si perdiste la primera respuesta.',
   rotation_in_progress: 'Ya hay una rotación de secreto en curso.',
   invalid_destination: 'El espacio de destino no es válido.',
   transfer_busy: 'La marca tiene trabajo en curso. Repite al terminar.',

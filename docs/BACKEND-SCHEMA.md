@@ -256,7 +256,7 @@ Campos: `id`, `workspace_id`, `environment`, `operation text`, `key_digest bytea
 
 `UNIQUE(workspace_id,environment,key_digest)`. La operación forma parte del fingerprint comparado, por lo que la misma key en otro endpoint devuelve idempotency_key_reused. Estados `in_progress|completed`. El registro se crea y completa con la transacción de negocio. No hay una fila `in_progress` comprometida de forma independiente que pueda bloquear para siempre una operación sin recurso. Competidores esperan el lock un plazo acotado y obtienen replay o idempotency_request_in_progress.
 
-No almacenar API key ni el header original; hash del idempotency key es suficiente. El replay se filtra de nuevo por autorización vigente. Respuestas que muestran secretos una sola vez no se guardan aquí: usan protocolo específico de control. Expirar la fila no borra el Post ni permite redisparar una Publication.
+No almacenar API key ni el header original; hash del idempotency key es suficiente. El replay se filtra de nuevo por autorización vigente. Las respuestas que muestran secretos una sola vez quedan fuera del registro. En el alta de webhook con clave, `response_json` conserva exclusivamente `{ "id": "<id del receptor>" }`. Las propuestas de transferencia con clave conservan la respuesta original en el espacio de origen y mantienen su propio `operationId`. Expirar la fila no borra el Post ni permite redisparar una Publication.
 
 ### 7.2 `domain_events`
 

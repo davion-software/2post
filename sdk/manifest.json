@@ -1,6 +1,6 @@
 {
   "name": "@2post/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Cliente TypeScript para la API REST v1 de 2post",
   "type": "commonjs",
   "main": "./index.js",

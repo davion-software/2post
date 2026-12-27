@@ -57,10 +57,12 @@ function view(h: Hook) {
     failedSince,
   };
 }
-async function create(s: Session, c: PublishingCommand<'create_webhook'>) {
-  const { url, brandId, events } = c.body;
-  const b = scopeFor(s, brandId);
-  need(s, b, manage);
+async function create(
+  s: Session,
+  b: Scope,
+  c: PublishingCommand<'create_webhook'>,
+) {
+  const { url, events } = c.body;
   const grant = matches(s, b, manage)[0]!;
   const id = randomUUID();
   const { secret, sealed } = issueSecret(s.cursorSecret, { ...b, id });
@@ -272,7 +274,11 @@ export async function webhooks(
     | 'replay_event'
   >,
 ): Promise<Payload> {
-  if (c.op === 'create_webhook') return create(s, c);
+  if (c.op === 'create_webhook') {
+    const b = scopeFor(s, c.body.brandId);
+    need(s, b, manage);
+    return once(s, b, c, 201, () => create(s, b, c));
+  }
   if (c.op === 'list_webhooks') return list(s, c);
   const [h] = await s.tx
     .select()
