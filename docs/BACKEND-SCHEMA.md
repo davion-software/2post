@@ -159,6 +159,8 @@ Contenido vacío es válido solo si existe media válida. La comprobación de te
 
 Ausencia de Publications define status draft. Post es editable con control de versión en cualquier momento; submitted_at registra solo la primera aceptación. Ninguna edición cambia snapshots de Publications ya creadas. Mantener historial de revisión por destino permite auditar cuál se ejecutó.
 
+La [migración 0025](../db/migrations/0025_post_retention.sql) añade `archive_after_90_days` con valor inicial falso y un índice parcial para los posts autorizados con `deleted_at` nulo. El worker marca `deleted_at` al retirar el cuerpo y conserva la fila para las referencias de las publicaciones. La fecha terminal original se guarda en `snapshot.terminalAt` al limpiar la publicación para que el cambio de `updated_at` no amplíe la conservación del historial ni de las imágenes.
+
 ### 5.3 `post_media`
 
 Campos: `workspace_id`, `environment`, `brand_id`, `post_id uuid`, `media_id uuid`, `position smallint`, `alt_text text?`.

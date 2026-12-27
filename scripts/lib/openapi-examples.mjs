@@ -36,6 +36,7 @@ export const requestExamples = {
     overrides: { linkedin: { text: 'Versión para LinkedIn' } },
   },
   update_post: { content },
+  set_post_retention: { archiveAfter90Days: true },
   validate_post: { targets },
   validate_direct: { brandId, content, targets: [{ network: 'bluesky' }] },
   publish_post: { postVersion: 1, targets },

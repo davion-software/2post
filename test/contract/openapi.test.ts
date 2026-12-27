@@ -50,7 +50,16 @@ it('describes the health results with the same closed schemas used by REST and t
   expect(new Set(operations.map((o) => o.operationId)).size).toBe(
     operations.length,
   );
-  expect(operations).toHaveLength(69);
+  expect(operations).toHaveLength(70);
+  expect(paths).toMatchObject({
+    '/v1/posts/{postId}/retention': {
+      patch: {
+        parameters: expect.arrayContaining([
+          expect.objectContaining({ name: 'If-Match', required: true }),
+        ]),
+      },
+    },
+  });
   expect(JSON.stringify(paths)).not.toMatch(
     /keyDigest|pepperKeyId|OPERATOR_DATABASE_URL/,
   );

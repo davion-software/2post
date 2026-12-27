@@ -73,7 +73,13 @@ import {
   type Scope,
 } from './session.js';
 import { account, autonomyPolicy } from './accounts.js';
-import { deliveries, listPosts, edit, visibleBrands } from './posts.js';
+import {
+  deliveries,
+  listPosts,
+  edit,
+  visibleBrands,
+  setPostRetention,
+} from './posts.js';
 import { review, listReviews, lockWorkspace, invalidate } from './approvals.js';
 import { connectLink, connectionStatus, disconnect } from './connect.js';
 import type { SocialClients } from '../../social-sdk/client.js';
@@ -113,12 +119,9 @@ function scoped(s: Session, b: Scope, c: PublishingCommand) {
     case 'create_test_account':
       return account(s, b, c);
     case 'get_autonomy':
-    case 'set_autonomy':
       return autonomyPolicy(s, b, c);
     case 'get_post':
     case 'create_post':
-    case 'update_post':
-    case 'delete_post':
       return edit(s, b, c);
     case 'get_approval':
     case 'review_approval':
@@ -135,9 +138,19 @@ function scoped(s: Session, b: Scope, c: PublishingCommand) {
   }
 }
 async function dispatch(s: Session, b: Scope, c: PublishingCommand) {
-  const result = await scoped(s, b, c);
-  if (['set_autonomy', 'update_post', 'delete_post'].includes(c.op))
-    await invalidate(s, b, c);
+  // La retención rechaza cambios con aprobaciones pendientes. Las ediciones las invalidan.
+  if (c.op === 'set_post_retention') return setPostRetention(s, b, c);
+  if (
+    c.op !== 'set_autonomy' &&
+    c.op !== 'update_post' &&
+    c.op !== 'delete_post'
+  )
+    return scoped(s, b, c);
+  const result =
+    c.op === 'set_autonomy'
+      ? await autonomyPolicy(s, b, c)
+      : await edit(s, b, c);
+  await invalidate(s, b, c);
   return result;
 }
 async function executeRoute(

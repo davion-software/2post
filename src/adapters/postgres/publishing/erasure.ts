@@ -149,8 +149,10 @@ async function stopWork(
 }
 const touched = sql`updated_at=clock_timestamp(),version=version+1`;
 // Conserva cuenta, red, horas y decisión. Quita texto, imágenes y nombres.
-const blank = (snapshot: SQL) =>
-  sql`(${snapshot}-'image'-'imageSource')||'{"content":{"text":"","media":[]},"warnings":[],"accountName":"","erased":true}'::jsonb`;
+// El archivo permite guardar evidencia tardía. Un borrado expreso anterior sigue prevaleciendo.
+const blank = (mode: 'request' | 'retention') => (snapshot: SQL) =>
+  sql`(${snapshot}-'image'-'imageSource')||'{"content":{"text":"","media":[]},"warnings":[],"accountName":""}'::jsonb
+  || ${mode === 'request' ? sql`'{"erased":true}'::jsonb` : sql`'{"contentArchived":true}'::jsonb`}`;
 const anonymous = (snapshot: SQL) =>
   sql`${snapshot}||'{"accountName":"","erased":true}'::jsonb`;
 // Una imagen puede aparecer en el borrador, sus excepciones y revisiones antiguas.
@@ -172,19 +174,25 @@ async function erasePhotoReferences(tx: Tx, id: string) {
     sql`delete from media_uses where post_id is not null and media_id::text in (${ids})`,
   );
 }
-async function eraseSent(tx: Tx, scope: Scope, id: string) {
+async function eraseSent(
+  tx: Tx,
+  scope: Scope,
+  id: string,
+  mode: 'request' | 'retention' = 'request',
+) {
   const { sent, reviews, media } = selection(scope, id);
   const photo = (
     value: SQL,
   ) => sql`case when ${value} #>> '{image,mediaId}' in (select id::text from media_assets where ${media})
     then jsonb_set((${value}-'image'-'imageSource'-'approvalReason'),'{content,media}','[]')||'{"erased":true,"warnings":[]}'::jsonb else ${value} end`;
   const clear =
-    scope === 'account' ? anonymous : scope === 'media' ? photo : blank;
+    scope === 'account' ? anonymous : scope === 'media' ? photo : blank(mode);
   const chosen = sql`select id from publications where ${sent}`;
   await tx.execute(
     sql`update publication_revisions set content_hash=repeat('0',64),snapshot=${clear(sql`snapshot`)} where ${scope === 'media' ? sent : sql`publication_id in (${chosen})`}`,
   );
-  if (scope !== 'media') {
+  const eraseOutcome = scope !== 'media' && mode === 'request';
+  if (eraseOutcome) {
     await tx.execute(
       sql`update publication_attempts set external_id=null,processing_reference=null,${touched} where publication_id in (${chosen})`,
     );
@@ -192,25 +200,55 @@ async function eraseSent(tx: Tx, scope: Scope, id: string) {
       sql`update publication_events set details=details-'reason'-'evidence'-'externalId'-'externalUrl' where publication_id in (${chosen})`,
     );
   }
+  // El mantenimiento cambia updated_at, pero no reinicia los plazos de imagen e historial.
+  const terminal = sql`case when status in ('published','failed','missed','cancelled')
+    then jsonb_build_object('terminalAt',coalesce(snapshot->'terminalAt',snapshot->'publishedAt',to_jsonb(updated_at)))
+    else '{}'::jsonb end`;
   await tx.execute(
-    sql`update publications set content_hash=repeat('0',64),snapshot=${clear(sql`snapshot`)} || case when status='published' then jsonb_build_object('publishedAt',coalesce(snapshot->'publishedAt',to_jsonb(updated_at))) else '{}'::jsonb end,
-    ${scope === 'media' ? sql`` : sql`external_id=null,external_url=null,`}${touched} where ${sent}`,
+    sql`update publications set content_hash=repeat('0',64),snapshot=${clear(sql`snapshot`)} || ${terminal} || case when status='published' then jsonb_build_object('publishedAt',coalesce(snapshot->'publishedAt',to_jsonb(updated_at))) else '{}'::jsonb end,
+    ${eraseOutcome ? sql`external_id=null,external_url=null,` : sql``}${touched} where ${sent}`,
   );
-  const mine =
-    scope === 'account' ? sql`t->>'accountId'=${id}::text` : sql`true`;
+  await clearReviews(tx, reviews, clear, scope === 'account' ? id : undefined);
+}
+async function clearReviews(
+  tx: Tx,
+  reviews: SQL,
+  clear: (value: SQL) => SQL,
+  accountId?: string,
+) {
+  const mine = accountId ? sql`t->>'accountId'=${accountId}::text` : sql`true`;
   await tx.execute(
-    sql`update approval_targets set snapshot=${clear(sql`snapshot`)} where approval_id in (select id from approval_requests where ${reviews}) ${scope === 'account' ? sql`and social_account_id=${id}` : sql``}`,
+    sql`update approval_targets set snapshot=${clear(sql`snapshot`)} where approval_id in (select id from approval_requests where ${reviews}) ${accountId ? sql`and social_account_id=${accountId}` : sql``}`,
   );
   // El plan y el cambio solicitado pueden repetir el texto. Solo se conservan las cuentas.
   const intent = sql`jsonb_set(intent,'{targets}',(select jsonb_agg(case when ${mine} then ${clear(sql`t`)} else t end) from jsonb_array_elements(intent->'targets') t))`;
   const plan = sql`(select jsonb_build_object('targets',jsonb_agg(jsonb_build_object('accountId',t->'accountId'))) from jsonb_array_elements(intent->'targets') t)`;
   const reduced = sql`jsonb_set(${intent},'{plan}',${plan})||case when intent ? 'mutation' then jsonb_build_object('mutation',(intent->'mutation')||'{"body":{}}'::jsonb) else '{}'::jsonb end`;
   await tx.execute(
-    sql`update approval_requests set intent_hash=repeat('0',64),intent=${scope === 'account' ? intent : reduced},${touched} where ${reviews}`,
+    sql`update approval_requests set intent_hash=repeat('0',64),intent=${accountId ? intent : reduced},${touched} where ${reviews}`,
   );
   await tx.execute(
     sql`update approval_decisions set intent_hash=repeat('0',64), reason=case when reason is not null then 'data_erased' end where approval_id in (select id from approval_requests where ${reviews})`,
   );
+}
+async function clearPost(tx: Tx, id: string) {
+  await tx.execute(sql`delete from post_targets where post_id=${id}`);
+  await tx.execute(sql`delete from media_uses where post_id=${id}`);
+  await tx.execute(
+    sql`update posts set content='{}',overrides='{}',deleted_at=coalesce(deleted_at,clock_timestamp()),${touched} where id=${id}`,
+  );
+}
+export async function archivePostContent(
+  tx: Tx,
+  workspaceId: string,
+  id: string,
+) {
+  await eraseSent(tx, 'post', id, 'retention');
+  // Al perder el uso editorial, una imagen temporal conserva sus siete días de gracia.
+  await tx.execute(sql`update media_assets set expires_at=greatest(expires_at,clock_timestamp()+interval '7 days'),${touched}
+    where status='ready' and saved_at is null and id in (select media_id from media_uses where post_id=${id})`);
+  await clearPost(tx, id);
+  await eraseReceipts(tx, workspaceId, 'post', id);
 }
 async function eraseImages(tx: Tx, scope: Scope, id: string) {
   const { media } = selection(scope, id);
@@ -390,13 +428,7 @@ export function operateErasure(database: DatabaseService, cmd: Command) {
       if (scope === 'workspace') await eraseWorkspace(tx, id);
       if (scope === 'account')
         await eraseAccounts(tx, sql`id=${id}`, workspaceId);
-      if (scope === 'post') {
-        await tx.execute(sql`delete from post_targets where post_id=${id}`);
-        await tx.execute(sql`delete from media_uses where post_id=${id}`);
-        await tx.execute(
-          sql`update posts set content='{}',overrides='{}',deleted_at=coalesce(deleted_at,clock_timestamp()),${touched} where id=${id}`,
-        );
-      }
+      if (scope === 'post') await clearPost(tx, id);
       if (scope !== 'workspace')
         await eraseReceipts(tx, workspaceId, scope, id);
     }

@@ -40,16 +40,30 @@ export type Post = typeof posts.$inferSelect;
 type Publication = typeof publications.$inferSelect;
 export const visibleBrands = (s: Session) => s.brands.map((b) => b.id);
 export function publishedView(row: Publication) {
-  const original = (row.snapshot as { publishedAt?: string }).publishedAt;
+  const {
+    publishedAt: original,
+    terminalAt,
+    erased,
+    contentArchived,
+  } = row.snapshot as {
+    publishedAt?: string;
+    terminalAt?: string;
+    erased?: boolean;
+    contentArchived?: boolean;
+  };
+  const lastError = executionError({
+    ...row,
+    attribution: row.errorAttribution,
+    occurredAt: terminalAt ? new Date(terminalAt) : row.updatedAt,
+  });
   return {
     ...row,
     attempts: [],
     submissionGeneration: row.generation,
-    lastError: executionError({
-      ...row,
-      attribution: row.errorAttribution,
-      occurredAt: row.updatedAt,
-    }),
+    lastError:
+      (erased || contentArchived) && lastError
+        ? { ...lastError, retryable: false }
+        : lastError,
     reconciliation:
       row.status === 'unknown' ? { status: reconciliation } : null,
     // El borrado posterior de contenido conserva la hora de confirmación.
@@ -297,7 +311,7 @@ export async function save(s: Session, b: Scope, draft: Draft, old?: Post) {
   const [saved] = old
     ? await s.tx
         .update(posts)
-        .set({ ...data, ...change(s.now) })
+        .set({ ...data, ...change(s.now), archiveAfter90Days: false })
         .where(
           and(
             eq(posts.id, old.id),
@@ -332,6 +346,43 @@ export async function save(s: Session, b: Scope, draft: Draft, old?: Post) {
     );
   await event(s, b, old ? 'update_post' : 'create_post', saved.id);
   return saved;
+}
+export async function setPostRetention(
+  s: Session,
+  b: Scope,
+  c: PublishingCommand<'set_post_retention'>,
+) {
+  const actor = s.data.actor;
+  if (s.channel !== 'rest' || actor.agentId || actor.home !== b.workspaceId)
+    fail('administrative_rest_required', 403);
+  need(s, b, 'posts:write');
+  const post = await loadPost(s, c.params.postId!);
+  checkVersion(c, post.version);
+  const { archiveAfter90Days } = c.body;
+  // Una nueva versión editorial invalidaría una aprobación en curso.
+  const pending = await s.tx.execute(sql`select 1 from approval_requests
+    where post_id=${post.id} and status='pending' limit 1`);
+  if (!post.publications.length || pending.rowCount)
+    fail('post_retention_unavailable', 409);
+  const [row] = await s.tx
+    .update(posts)
+    .set({ ...change(s.now), archiveAfter90Days })
+    .where(
+      and(
+        eq(posts.id, post.id),
+        eq(posts.version, post.version),
+        isNull(posts.deletedAt),
+      ),
+    )
+    .returning({ id: posts.id, version: posts.version });
+  if (!row) fail('precondition_failed', 412);
+  await event(
+    s,
+    b,
+    archiveAfter90Days ? 'authorize_post_archive' : 'revoke_post_archive',
+    post.id,
+  );
+  return { ...row, archiveAfter90Days };
 }
 export async function edit(
   s: Session,

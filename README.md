@@ -24,6 +24,8 @@ La [migración 0014](db/migrations/0014_editorial_cursors.sql) añade cinco índ
 
 La migración [0024](db/migrations/0024_erasures.sql) habilita el [borrado a solicitud del titular](docs/references/P8.md#borrar-datos-a-solicitud-del-titular). El operador revisa el alcance y confirma por separado. Conserva los comprobantes fuera de la base para reaplicar los borrados tras una restauración.
 
+La migración [0025](db/migrations/0025_post_retention.sql) permite [autorizar el archivo automático](docs/references/P8.md#archivo-automático-de-posts) de un post por REST. El worker retira el contenido 90 días después de que finalice el último destino. Los posts existentes conservan su contenido hasta que el titular lo autorice.
+
 ## Ensayo en Railway
 
 [C2.3](docs/references/C2.3.md) explica cómo desplegar PostgreSQL privado, el migrador, el worker y la API en Railway Hobby con datos sintéticos. La [infraestructura como código](.railway/railway.ts) está aplicada en el entorno `staging`. Para ensayarlo en Docker sin acceder a Railway, ejecuta `bash scripts/check-production.sh --small` desde el host.
@@ -150,7 +152,7 @@ Oxlint comprueba también tipos y activa `typescript/no-floating-promises` y `ty
 
 `pnpm build` limpia el contenido de `dist` y compila con `nest build`, para conservar la metadata de decoradores. Mantiene la raíz de `dist` porque puede ser un volumen montado. Las pruebas cargan el código compilado mediante el loader nativo de Node, usando `test/helpers/compiled.ts`. Los proyectos Vitest se llaman `unit` e `integration`; `unit` incluye también las pruebas de contrato HTTP.
 
-`pnpm openapi:generate` compila y genera `dist/openapi.json` con las dos rutas de salud y 67 operaciones REST de identidad, administración, publicación, medios, eventos, webhooks y transferencias, además del contrato del receptor. Cada build limpia ese archivo. Con las bases locales preparadas, `pnpm stack:benchmark` compara Fastify y el adaptador Node mediante REST y MCP en puertos efímeros. La prueba usa PostgreSQL y una clave temporal, sin contactar redes sociales.
+`pnpm openapi:generate` compila y genera `dist/openapi.json` con las dos rutas de salud y 68 operaciones REST de identidad, administración, publicación, medios, eventos, webhooks y transferencias, además del contrato del receptor. Cada build limpia ese archivo. Con las bases locales preparadas, `pnpm stack:benchmark` compara Fastify y el adaptador Node mediante REST y MCP en puertos efímeros. La prueba usa PostgreSQL y una clave temporal, sin contactar redes sociales.
 
 `pnpm exec vp check` ejecuta las comprobaciones estáticas de Vite+. Para el flujo completo del repositorio usa `pnpm check` o `pnpm verify`. El servidor de desarrollo del backend se inicia con `pnpm dev` o `pnpm exec vp run dev`.
 

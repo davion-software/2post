@@ -443,6 +443,8 @@ Omitir `text` o `media` hereda ese campo. `text: ""` quita el texto. `media: []`
 
 **PST-04 [P]** `DELETE /v1/posts/:id` solo si el Post no tiene ninguna Publication; si no, `409 post_has_publications`. Borrar un borrador invalida sus solicitudes pendientes y elimina sus destinos preparados sin borrar la evidencia de revisión.
 
+**Archivo autorizado (RET-01).** El titular puede autorizar o revocar el archivo de un post con envíos mediante `PATCH /v1/posts/:postId/retention`. La autorización requiere la clave administrativa del espacio, la versión vigente y que no haya aprobaciones pendientes. Una edición editorial revoca la autorización. El [procedimiento de P8](references/P8.md#archivo-automático-de-posts) describe cuándo se retira el contenido y qué conserva el historial.
+
 **PST-05 [P]** No alteración: 2post publica el texto byte a byte como se recibió. No recorta, no normaliza Unicode, no acorta enlaces, no divide en hilos, no añade hashtags ni firmas.
 - AC1: Un texto que excede el límite de la red se rechaza en validación con `content_invalid_for_network`, indicando límite, longitud calculada y método de conteo.
 - AC2: Las codificaciones que exige el protocolo de la red (escapes, estructuras de enlaces o menciones) no cuentan como alteración siempre que el texto visible resultante sea idéntico. Cada adapter documenta qué codificación aplica.
@@ -555,6 +557,7 @@ Las reglas siguientes describen la aceptación tras superar KEY-06 y APR. Si se 
 | `GET /v1/media` | `posts:read` | M | MED-10 |
 | `PATCH /v1/media/:id` | `posts:write` | M | MED-10 |
 | `POST /v1/media/:id/copies` | Lectura y exportación en origen, escritura en destino | M | MED-11 |
+| `PATCH /v1/posts/:id/retention` | Clave administrativa del espacio titular | P | RET-01 |
 | `POST/GET /v1/posts`, `GET/PATCH/DELETE /v1/posts/:id` | `posts:*` | P | PST |
 | `POST /v1/posts/:id/validate` | `posts:read` | P | PST-07 |
 | `POST /v1/posts/:id/publish` | `publish` | P | PUB-01 |
@@ -632,7 +635,7 @@ Catálogo inicial de códigos (el TRD lo completa):
 | Auth y permisos | `invalid_api_key` (también si está revocada), `api_key_expired`, `insufficient_scope`, `account_not_allowed_for_key`, `last_admin_key`, `draft_only` |
 | Validación | `invalid_request`, `content_invalid_for_network`, `media_invalid`, `media_not_ready`, `media_sources_required`, `media_too_large`, `media_not_found`, `media_same_brand`, `media_variant_unchanged`, `media_variant_source`, `media_background_required`, `media_url_not_allowed`, `media_fetch_failed`, `scheduled_at_invalid`, `time_zone_invalid`, `time_zone_offset_mismatch`, `scheduled_at_too_soon`, `duplicate_target` |
 | Selección | `workspace_required`, `brand_required`, `brand_mismatch`, `invalid_cursor`, `account_unavailable`, `account_selection_required`, `account_not_found`, `account_not_active`, `network_unavailable`, `account_mismatch`, `account_type_unavailable`, `network_quota_exceeded` |
-| Conflictos | `precondition_required`, `precondition_failed`, `post_version_conflict`, `publication_already_active`, `already_published_to_account`, `publication_in_progress`, `publication_not_cancellable`, `publication_not_editable`, `publication_not_retryable`, `duplicate_risk_not_acknowledged`, `post_has_publications` |
+| Conflictos | `precondition_required`, `precondition_failed`, `post_version_conflict`, `publication_already_active`, `already_published_to_account`, `publication_in_progress`, `publication_not_cancellable`, `publication_not_editable`, `publication_not_retryable`, `duplicate_risk_not_acknowledged`, `post_has_publications`, `post_retention_unavailable` |
 | Idempotencia | `idempotency_key_required`, `idempotency_key_reused`, `idempotency_request_in_progress` |
 | Ejecución | `provider_rejected`, `provider_rate_limited`, `provider_unavailable`, `provider_duplicate_content`, `account_reconnect_required`, `account_disconnected`, `permission_denied`, `retries_exhausted`, `outcome_unknown`, `resolved_not_published`, `schedule_missed`, `provider_budget_exhausted` |
 | Comercial | `plan_limit_exceeded`, `storage_limit_exceeded`, `price_changed`, `insufficient_x_balance` |

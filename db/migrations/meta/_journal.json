@@ -176,6 +176,13 @@
       "when": 1798164420134,
       "tag": "0024_erasures",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798307217185,
+      "tag": "0025_post_retention",
+      "breakpoints": true
     }
   ]
 }

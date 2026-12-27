@@ -1,0 +1,2 @@
+ALTER TABLE "posts" ADD COLUMN "archive_after_90_days" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE INDEX "post_archive_candidates" ON "posts" USING btree ("workspace_id","id") WHERE archive_after_90_days and deleted_at is null;

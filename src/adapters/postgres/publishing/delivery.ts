@@ -11,6 +11,13 @@ import { change, type Session } from './session.js';
 
 export type Delivery = typeof publications.$inferSelect;
 export type Attempt = typeof attempts.$inferSelect;
+// En las consultas de conservación, p identifica la publicación. Archivar modifica updated_at.
+export const terminalTime = sql`coalesce((p.snapshot->>'terminalAt')::timestamptz,
+  (p.snapshot->>'publishedAt')::timestamptz,p.updated_at)`;
+// Un reintento exitoso no resuelve por sí solo la generación anterior (alias a del destino p).
+export const unresolved = sql`a.finished_at is null
+  or (a.outcome='unknown' and not exists(select 1 from publication_events e where e.publication_id=p.id
+   and e.submission_generation=a.submission_generation and e.event_type in ('publication.resolved','publication.late_evidence')))`;
 export const scope = (p: Delivery) => ({
   workspaceId: p.workspaceId,
   brandId: p.brandId,

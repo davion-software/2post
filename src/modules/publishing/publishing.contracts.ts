@@ -503,6 +503,14 @@ export const endpoints = {
     schema: patch,
     description: 'Sustituye las secciones indicadas del borrador.',
   },
+  set_post_retention: {
+    method: 'PATCH',
+    path: 'posts/:postId/retention',
+    scope: 'posts:write',
+    schema: z.strictObject({ archiveAfter90Days: z.boolean() }),
+    description:
+      'Autoriza o revoca el archivo automático 90 días después del último destino finalizado. Solo admite la clave administrativa del espacio titular.',
+  },
   delete_post: {
     method: 'DELETE',
     path: 'posts/:postId',
@@ -857,6 +865,7 @@ const mutationResult = z.looseObject({
 });
 const post = z.looseObject({
   ...draftSchema.shape,
+  archiveAfter90Days: z.boolean().optional(),
   id,
   version,
   status: z.string(),
@@ -1074,6 +1083,11 @@ export const results: Record<Operation, z.ZodObject> = {
   set_autonomy: policy,
   create_post: post,
   update_post: post,
+  set_post_retention: z.strictObject({
+    id,
+    version,
+    archiveAfter90Days: z.boolean(),
+  }),
   get_post: post,
   delete_post: z.strictObject({ id, deleted: z.literal(true) }),
   list_posts: z.strictObject({ data: z.array(post), nextCursor }),

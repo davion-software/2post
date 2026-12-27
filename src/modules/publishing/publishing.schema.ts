@@ -118,9 +118,19 @@ export const posts = pgTable(
     ...scope(),
     content: jsonb('content').notNull(),
     overrides: jsonb('overrides').notNull(),
+    archiveAfter90Days: boolean('archive_after_90_days')
+      .notNull()
+      .default(false),
     deletedAt: date('deleted_at'),
   },
-  (t) => [...scoped('post', t), page('post', t), cursorOrder('post', t)],
+  (t) => [
+    ...scoped('post', t),
+    page('post', t),
+    cursorOrder('post', t),
+    index('post_archive_candidates')
+      .on(t.workspaceId, t.id)
+      .where(sql`archive_after_90_days and deleted_at is null`),
+  ],
 );
 const post = (name: string, t: Scoped & { postId: AnyPgColumn }) =>
   foreignKey({

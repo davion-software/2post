@@ -1,6 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { Tx } from './access/directory.js';
 import type { DatabaseService } from './database.service.js';
+import { archivePostContent } from './publishing/erasure.js';
+import { terminalTime, unresolved } from './publishing/delivery.js';
 
 const batch = 500;
 const maxBatches = 20;
@@ -33,16 +35,48 @@ async function purgeDeliveries(tx: Tx) {
   );
   return removed(tx, sql`delete from webhook_deliveries where id in ${ids}`);
 }
+const archiveBatch = 10;
+const archivable = sql`d.archive_after_90_days and d.deleted_at is null
+ and exists(select 1 from brands b where b.id=d.brand_id and b.status='active')
+ and not exists(select 1 from restore_sessions where environment=d.environment and released_at is null)
+ and not exists(select 1 from brand_transfers t where t.brand_id=d.brand_id and t.status in ('proposed','accepted','staged'))
+ and not exists(select 1 from approval_requests r where r.post_id=d.id and r.status='pending')
+ and exists(select 1 from publications p where p.post_id=d.id)
+ and not exists(select 1 from publications p where p.post_id=d.id and
+   (p.status not in ('published','failed','missed','cancelled')
+    or ${terminalTime}>statement_timestamp()-interval '2160 hours'
+    or exists(select 1 from publication_attempts a where a.publication_id=p.id and (${unresolved}))))`;
+
+async function purgePostContent(tx: Tx) {
+  // Comparte el bloqueo editorial con PATCH, los envíos y las transferencias.
+  const { rows } = await tx.execute<{ id: string; workspace: string }>(sql`
+    select d.id,d.workspace_id as workspace from posts d join workspaces w on w.id=d.workspace_id
+    where w.status='active' and ${archivable} order by d.workspace_id,d.id
+    limit ${archiveBatch} for no key update of w,d skip locked`);
+  let archived = 0;
+  for (const row of rows) {
+    // Otra transacción pudo confirmar cambios entre la lectura inicial y el bloqueo.
+    await tx.execute(
+      sql`select id from publications where post_id=${row.id} order by id for update`,
+    );
+    const current = await tx.execute(
+      sql`select 1 from posts d where d.id=${row.id} and ${archivable}`,
+    );
+    if (!current.rowCount) continue;
+    await archivePostContent(tx, row.workspace, row.id);
+    archived++;
+  }
+  return archived;
+}
+
 // Conserva la prueba de todo resultado incierto y los incidentes que nadie ha confirmado.
 async function purgeHistory(tx: Tx) {
   const { rows } = await tx.execute<{ id: string }>(sql`
  select p.id from publications p where p.status in ('published','failed','missed','cancelled')
- and ${older(sql`p.updated_at`, 180)}
+ and ${older(terminalTime, 180)}
  and p.id in (select publication_id from publication_events where ${older(sql`created_at`, 180)})
  and not exists(select 1 from publication_events e where e.publication_id=p.id and not ${older(sql`e.created_at`, 180)})
- and not exists(select 1 from publication_attempts a where a.publication_id=p.id and (a.finished_at is null
-  or (a.outcome='unknown' and not exists(select 1 from publication_events e where e.publication_id=p.id
-   and e.submission_generation=a.submission_generation and e.event_type in ('publication.resolved','publication.late_evidence')))
+ and not exists(select 1 from publication_attempts a where a.publication_id=p.id and (${unresolved}
   or (a.dispatch_started_at<a.scheduled_for and not exists(select 1 from audit_events ack where ack.environment=a.environment
    and ack.channel='operator' and ack.action='ack_early_dispatch' and ack.resource_id=a.id))))
  and not exists(select 1 from publication_events e where e.publication_id=p.id and e.event_type='publication.missed'
@@ -102,6 +136,7 @@ const steps: Step[] = [
       sql`${older(sql`created_at`, 30)} and not exists(select 1 from webhook_deliveries d where d.event_id=public_events.id)`,
     ),
   ),
+  step('postContent', purgePostContent, archiveBatch),
   step('publicationHistory', purgeHistory, 100),
 ];
 

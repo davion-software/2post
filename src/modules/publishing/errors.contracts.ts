@@ -104,6 +104,8 @@ export const errorMessages: Record<string, string> = {
   publication_not_unknown: 'El envío no tiene un resultado incierto.',
   publication_changed: 'El envío cambió durante la operación. Consúltalo.',
   post_has_publications: 'El borrador tiene envíos y no se puede borrar.',
+  post_retention_unavailable:
+    'El archivo requiere al menos un envío y ninguna aprobación pendiente.',
   duplicate_risk_not_acknowledged:
     'El resultado anterior es incierto. Comprueba la cuenta y confirma el riesgo de duplicado.',
   evidence_required: 'Falta la evidencia que confirma el resultado.',

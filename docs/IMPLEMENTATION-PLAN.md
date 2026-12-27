@@ -229,6 +229,8 @@ Criterio de salida: E2E-11, E2E-32 y E2E-33 demostrados en el piloto; datos MCP 
 
 ## 11. P8: abrir el piloto y medir fiabilidad
 
+RET-01 incluye el [archivo autorizado a los 90 días](references/P8.md#archivo-automático-de-posts). La [prueba de integración](../test/integration/retention.test.ts) adelanta la antigüedad de los envíos en PostgreSQL y comprueba aislamiento, bloqueo editorial y concurrencia del worker. Queda probar la operación en el entorno desplegado.
+
 **En curso.** La [guía operativa](references/P8.md) cubre la consulta de fiabilidad, los avisos locales, el aislamiento de una clave de prueba en modo de producción, la carga de referencia y la restauración lógica con reconciliación. Siguen pendientes el [entorno de AWS](references/C2.md), la restauración de infraestructura y objetos, la entrega de alertas fuera del proceso, la validación comercial, el receptor HTTPS externo, las pruebas de red en el despliegue y el informe de apertura con la revisión de los E2E.
 
 Requisitos: MET, OBS, RL y todos los E2E de fase P. Depende de P1 a P7 y gates de al menos una red.

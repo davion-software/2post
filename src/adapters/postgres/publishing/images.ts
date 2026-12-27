@@ -14,6 +14,7 @@ import {
   imageUses,
 } from '../../../modules/publishing/publishing.schema.js';
 import { lockCapacity } from '../capacity.js';
+import { terminalTime, unresolved } from './delivery.js';
 import { allocations } from '../../../modules/billing/billing.schema.js';
 import {
   fail,
@@ -277,8 +278,9 @@ async function retention(tx: Tx, rows: Asset[], now: Date) {
   }>(sql`
  select u.media_id id, bool_or(u.post_id is not null) draft,
  bool_or(a.status='pending' and a.expires_at>${now}) approval,
- bool_or(p.status in ('scheduled','queued','publishing','retry_scheduled','unknown')) active,
- max(p.updated_at) as last
+ bool_or(p.status in ('scheduled','queued','publishing','retry_scheduled','unknown') or exists(
+   select 1 from publication_attempts a where a.publication_id=p.id and (${unresolved}))) active,
+ max(${terminalTime}) as last
  from media_uses u left join approval_requests a on a.id=u.approval_id left join publications p on p.id=u.publication_id
  where ${inArray(sql`u.media_id`, ids)} group by u.media_id`);
   const used = new Map(uses.rows.map((r) => [r.id, r]));
