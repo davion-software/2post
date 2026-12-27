@@ -212,6 +212,14 @@ it('Postman valida el contrato, recupera la intención, pagina y trata 412 y 429
       apiKey: tenant.apiKey,
     });
     verify(result, [200, 200, 200, 200, 202, 202, 200, 201, 200, 200, 412]);
+    const detail = result.run.executions[8]!;
+    expect(detail.request.headers.get('Accept-Encoding')).toBe('identity');
+    expect(detail.response.headers.get('Cache-Control')).toContain(
+      'no-transform',
+    );
+    expect(result.run.executions[9]!.request.headers.get('If-Match')).toBe(
+      detail.response.headers.get('ETag'),
+    );
     const publicationId =
       result.run.executions[4]!.response.json().publications[0].id;
     const rows = await local.database.db.execute(

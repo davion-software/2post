@@ -441,9 +441,9 @@
           "name": "Backend 09 · Leer su versión",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [{ "key": "Accept-Encoding", "value": "identity" }],
             "url": "{{origin}}/v1/posts/{{postId}}",
-            "description": "Captura la etiqueta de la versión actual."
+            "description": "Solicita la versión sin compresión para conservar un ETag fuerte al atravesar el proxy."
           },
           "protocolProfileBehavior": {
             "followRedirects": false
@@ -463,7 +463,7 @@
                   "      const env = pm.environment;",
                   "      pm.expect(data.id).to.equal(local.get('postId'));",
                   "      const tag = pm.response.headers.get('ETag');",
-                  "      pm.expect(tag).to.be.a('string').and.not.empty;",
+                  "      pm.expect(tag, 'Se requiere un ETag fuerte').to.match(/^\"[^\"]+\"$/);",
                   "      local.set('etag', tag);",
                   "    } catch (error) {",
                   "      pm.execution.setNextRequest(null);",

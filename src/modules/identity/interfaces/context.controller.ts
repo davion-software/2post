@@ -44,8 +44,12 @@ function failedRequest(request: FastifyRequest): FailedRequest {
   return { requestId: id, method, route: routeOptions.url };
 }
 function setVersion(reply: FastifyReply, result: unknown) {
-  if (typeof result === 'object' && result && 'version' in result)
-    reply.header('etag', '"' + String(result.version) + '"');
+  if (typeof result === 'object' && result && 'version' in result) {
+    // La compresión en el proxy puede convertir el ETag en uno débil, inválido para If-Match.
+    reply
+      .header('cache-control', 'no-store, no-transform')
+      .header('etag', '"' + String(result.version) + '"');
+  }
 }
 function queryOf({ query }: FastifyRequest) {
   const values = z.record(z.string(), z.string()).parse(query);
@@ -215,7 +219,8 @@ export class ContextController {
     if (resource === 'me' || !id)
       return reply.send(contextSchema.parse(view.me()));
     const brand = getBrand(view, id);
-    return reply.header('etag', '"' + brand.version + '"').send(brand);
+    setVersion(reply, brand);
+    return reply.send(brand);
   }
 }
 

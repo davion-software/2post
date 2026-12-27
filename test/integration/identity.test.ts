@@ -96,7 +96,9 @@ it('creates one owner, two administrative credentials, scoped brands and optimis
       .map((r) => r.statusCode)
       .sort((a, b) => a - b),
   ).toEqual([200, 412]);
-  expect((await request(key, path)).headers.etag).toBe('"2"');
+  const detail = await request(key, path);
+  expect(detail.headers.etag).toBe('"2"');
+  expect(detail.headers['cache-control']).toContain('no-transform');
   const other = await local.bootstrap('Other', 'other@example.test');
   expect((await request(other.test.secret, path)).statusCode).toBe(404);
   expect(
