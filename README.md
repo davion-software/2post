@@ -154,6 +154,8 @@ Oxlint comprueba también tipos y activa `typescript/no-floating-promises` y `ty
 
 `pnpm openapi:generate` compila y genera `dist/openapi.json` con las dos rutas de salud y 68 operaciones REST de identidad, administración, publicación, medios, eventos, webhooks y transferencias, además del contrato del receptor. Cada build limpia ese archivo. Con las bases locales preparadas, `pnpm stack:benchmark` compara Fastify y el adaptador Node mediante REST y MCP en puertos efímeros. La prueba usa PostgreSQL y una clave temporal, sin contactar redes sociales.
 
+`pnpm sdk:build` genera el [SDK TypeScript de servidor](sdk/README.md) en `dist/2post-sdk-0.1.0.tgz`. Cada compilación del backend limpia el artefacto anterior. Con PostgreSQL preparado, `pnpm sdk:verify` instala el archivo en un consumidor temporal fuera del repositorio y comprueba los recorridos de publicación y conexión SaaS en `test`. El [consumidor de ejemplo](sdk/test/consumer.mts) usa credenciales efímeras y consentimiento simulado. El paquete se distribuye localmente y sigue pendiente la publicación en un registro.
+
 `pnpm exec vp check` ejecuta las comprobaciones estáticas de Vite+. Para el flujo completo del repositorio usa `pnpm check` o `pnpm verify`. El servidor de desarrollo del backend se inicia con `pnpm dev` o `pnpm exec vp run dev`.
 
 Los comandos de Vite+ funcionan desde la terminal del contenedor o desde el entorno local. La integración con el editor es opcional.

@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "paths": { "@2post/sdk": ["../../dist/sdk/index.d.ts"] }
+  },
+  "include": ["*.mts"]
+}

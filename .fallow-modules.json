@@ -3,6 +3,7 @@
   "extends": ["./.fallowrc.json"],
   "boundaries": {
     "zones": [
+      { "name": "sdk", "patterns": ["sdk/**"] },
       { "name": "deployment", "patterns": [".railway/railway.ts"] },
       {
         "name": "public",
@@ -27,6 +28,7 @@
       }
     ],
     "rules": [
+      { "from": "sdk", "allow": ["sdk"] },
       { "from": "deployment", "allow": ["deployment"] },
       { "from": "module", "allow": ["public", "shared"] },
       { "from": "public", "allow": ["public", "module", "shared"] },

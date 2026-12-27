@@ -124,6 +124,15 @@ async function checkBoundaries() {
   for (const tool of /** @type {const} */ (['layers', 'modules'])) {
     await probe(
       {
+        'sdk/index.ts':
+          'import { host } from "../src/modules/probe/application/host.js"; export const leak = host;',
+        'src/modules/probe/application/host.ts': 'export const host = "local";',
+      },
+      tool,
+      'boundary_violations',
+    );
+    await probe(
+      {
         '.railway/railway.ts':
           'import { host } from "../src/modules/probe/application/host.js"; export const leak = host;',
         'src/modules/probe/application/host.ts': 'export const host = "local";',

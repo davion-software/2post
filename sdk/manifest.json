@@ -1,0 +1,11 @@
+{
+  "name": "@2post/sdk",
+  "version": "0.1.0",
+  "description": "Cliente TypeScript para la API REST v1 de 2post",
+  "type": "commonjs",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "files": ["*.js", "*.d.ts", "routes.json", "CHANGELOG.md"],
+  "license": "UNLICENSED",
+  "engines": { "node": ">=24" }
+}

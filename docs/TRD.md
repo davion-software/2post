@@ -222,6 +222,8 @@ El SDK oficial TypeScript se ejecuta en el backend del integrador y consume úni
 
 Los reintentos del SDK son acotados y respetan `Retry-After`. Para escrituras con riesgo de duplicación, exigir una clave de intención recuperable por el integrador y un cuerpo reproducible antes de repetir. Nunca generar otra clave dentro de un reintento ni repetir automáticamente altas con secreto de un solo retorno. No convertir una consulta de estado en una nueva orden de publicación. La entrega del SDK se verifica con una instalación externa sin dependencias de Nest, Drizzle o Social SDK.
 
+El [SDK 0.1.0](../sdk/README.md) genera rutas y tipos desde la misma revisión OpenAPI. Su manifiesto conserva la versión y el SHA-256 del documento. El paquete de Node.js 24 incluye código CommonJS sin dependencias de ejecución. La carga de imágenes admite JSON y bytes directos. La prueba de instalación compila un consumidor TypeScript aislado y lo ejecuta contra la API local con PostgreSQL y redes simuladas.
+
 ### 6.1 Identidad, keys, redes y cuentas
 
 Las rutas y scopes del PRD §8.2 son el catálogo de referencia. Los siguientes detalles completan el contrato:

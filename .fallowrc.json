@@ -5,6 +5,8 @@
     { "implements": "LoggerService", "members": ["warn", "debug", "verbose"] }
   ],
   "entry": [
+    "sdk/index.ts",
+    "sdk/test/*.mts",
     ".railway/railway.ts",
     "src/entrypoints/*.ts",
     "scripts/*.mjs",
@@ -24,6 +26,7 @@
   ],
   "boundaries": {
     "zones": [
+      { "name": "sdk", "patterns": ["sdk/**"] },
       { "name": "deployment", "patterns": [".railway/railway.ts"] },
       {
         "name": "domain",
@@ -62,6 +65,7 @@
       }
     ],
     "rules": [
+      { "from": "sdk", "allow": ["sdk"] },
       { "from": "deployment", "allow": ["deployment"] },
       { "from": "domain", "allow": ["domain", "contracts"] },
       {

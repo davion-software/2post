@@ -77,6 +77,9 @@ export const { loadDirectSdk } = requireCompiled(
 export const { collectImages } = requireCompiled(
   '../../dist/adapters/postgres/publishing/images.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/images.js');
+export const webhookKeys = requireCompiled(
+  '../../dist/adapters/postgres/publishing/webhook-keys.js',
+) as typeof import('../../dist/adapters/postgres/publishing/webhook-keys.js');
 export const { WebhookWorker } = requireCompiled(
   '../../dist/adapters/postgres/publishing/webhook-worker.js',
 ) as typeof import('../../dist/adapters/postgres/publishing/webhook-worker.js');
